@@ -494,16 +494,9 @@ public class NightscoutUploader {
                         final String LAST_MODIFIED_KEY = LAST_SUCCESS_TREATMENT_DOWNLOAD + CipherUtils.getMD5(uri.toString()); // per uri marker
                         new_data |= downloadTreatments(nightscoutService, hashedSecret, baseURI, uri);
                         new_data |= downloadDeviceStatus(nightscoutService, hashedSecret, baseURI, uri);
-                            PersistentStore.setString(LAST_MODIFIED_KEY, last_modified_string);
-                            checkGzipSupport(r);
-                        } else {
-                            Log.d(TAG, "Failed to get treatments from the base URL");
-                        }
-
                     } else {
                         Log.d(TAG, "hashedSecret is null");
                     }
-                    
                 } else {
                     Log.d(TAG, "Old api version not supported");
                 }
