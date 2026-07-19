@@ -463,6 +463,10 @@
             android:configChanges="orientation|screenSize"
             android:label="@string/calibration_graph" />
         <activity
+            android:name=".TransmitterBatteryGraph"
+            android:configChanges="orientation|screenSize"
+            android:label="@string/tx_battery_history" />
+        <activity
             android:name=".LicenseAgreementActivity"
             android:configChanges="orientation|screenSize"
             android:label="@string/end_user_license_agreement" />
