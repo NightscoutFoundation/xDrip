@@ -285,8 +285,8 @@ public class SnoozeActivity extends ActivityWithMenu {
                         if (snoozeValue.getValue() == snoozeValue.getMaxValue()) {
                             minutes = infiniteSnoozeValueInMinutes;
                             new AlertDialog.Builder(SnoozeActivity.this)
-                                    .setTitle("Not recommended")
-                                    .setMessage("These alerts will remain disabled until you manually re-enable them.\n\nAre you sure?")
+                                    .setTitle(R.string.not_recommended)
+                                    .setMessage(R.string.confirm_indefinite_snooze_message)
                                     .setPositiveButton(android.R.string.yes, new DialogInterface.OnClickListener() {
                                         @Override
                                         public void onClick(DialogInterface dialog, int which) {
