@@ -9,6 +9,8 @@ import com.eveningoutpost.dexdrip.models.Calibration;
 import com.eveningoutpost.dexdrip.models.JoH;
 import com.eveningoutpost.dexdrip.models.Sensor;
 import com.eveningoutpost.dexdrip.models.Treatments;
+import com.eveningoutpost.dexdrip.models.UserError;
+import com.eveningoutpost.dexdrip.utilitymodels.Constants;
 import com.eveningoutpost.dexdrip.utils.CipherUtils;
 import com.google.firebase.messaging.RemoteMessage;
 
@@ -30,7 +32,8 @@ import static com.google.common.truth.Truth.assertThat;
  * is not empty must decrypt before the action runs. A short payload that was never encrypted, or a
  * payload that does not decrypt with our key, is dropped instead of being acted on. An empty
  * payload is still accepted where a sender may send one, but not for clearing a calibration, which
- * senders have named since 2017.
+ * senders have named since 2017, nor for a delete of all treatments, which senders now send with
+ * their time.
  * <p>
  * Messages are delivered the way xDrip Cloud delivers them: through an injectable service, with
  * the channel in {@code yfrom}.
@@ -42,6 +45,8 @@ public class GcmListenerSvcPayloadTest extends RobolectricTestWithConfig {
     private static final String SHORT_UUID = "short-uuid";
     private static final String SIXTEEN_CHAR_UUID = "sixteen-char-id1";
     private static final String CALIBRATION_UUID = "calibration-uuid";
+    private static final String IGNORED_DELETE_ALL_NOTICE =
+            "A delete of all treatments was ignored. Update xDrip on all phones that sync.";
 
     // ===== Setup =====================================================================================================
 
@@ -56,13 +61,18 @@ public class GcmListenerSvcPayloadTest extends RobolectricTestWithConfig {
         GcmActivity.cease_all_activity = false;
         Treatments.delete_all();
         deleteSensorsAndCalibrations();
+        new Delete().from(UserError.class).execute();
+        JoH.clearRatelimit(GcmListenerSvc.IGNORED_DELETE_ALL_RATELIMIT);
     }
 
-    /** Clears the store and the treatments, then caches "not a follower", so later tests never see one. */
+    /** Lifts the cease, clears the store, the treatments and the event log, then caches "not a follower". */
     @After
     public void tearDown() {
+        GcmActivity.cease_all_activity = false;
         Treatments.delete_all();
         deleteSensorsAndCalibrations();
+        new Delete().from(UserError.class).execute();
+        JoH.clearRatelimit(GcmListenerSvc.IGNORED_DELETE_ALL_RATELIMIT);
         PreferenceManager.getDefaultSharedPreferences(xdrip.getAppContext()).edit().clear().commit();
         Home.resetFollowerCacheForTests();
         Home.get_follower();
@@ -111,9 +121,87 @@ public class GcmListenerSvcPayloadTest extends RobolectricTestWithConfig {
 
     // ===== Empty payloads and payloads that do not decrypt ===========================================================
 
-    /** A delete-all sent without a payload still deletes the treatments, as the sender sends it that way. */
+    /** A delete-all with the sender's time, encrypted with the group key, deletes the treatments. */
     @Test
-    public void deleteAllWithoutPayloadDeletesTreatments() {
+    public void deleteAllWithEncryptedTimestampDeletesTreatments() {
+        // :: Setup
+        Treatments.create(10, 1, JoH.tsl());
+
+        // :: Act
+        receive("dat", CipherUtils.encryptString(Long.toString(JoH.tsl())));
+
+        // :: Verify
+        assertThat(Treatments.last()).isNull();
+    }
+
+    /** A delete-all whose payload decrypts but is not a time was not sent by xDrip, so nothing is deleted. */
+    @Test
+    public void deleteAllWithEncryptedTextThatIsNotATimeIsIgnored() {
+        // :: Setup
+        Treatments.create(10, 1, JoH.tsl());
+
+        // :: Act
+        receive("dat", CipherUtils.encryptString("not a time"));
+
+        // :: Verify
+        assertThat(Treatments.last()).isNotNull();
+    }
+
+    /** A delete-all sent more than a day ago is not acted on, so an old one cannot be sent again later. */
+    @Test
+    public void deleteAllWithTimeOlderThanADayIsIgnored() {
+        // :: Setup
+        Treatments.create(10, 1, JoH.tsl());
+
+        // :: Act
+        receive("dat", CipherUtils.encryptString(Long.toString(JoH.tsl() - 2 * Constants.DAY_IN_MS)));
+
+        // :: Verify
+        assertThat(Treatments.last()).isNotNull();
+    }
+
+    /** A delete-all with a time more than a day ahead of ours is not acted on either. */
+    @Test
+    public void deleteAllWithTimeMoreThanADayAheadIsIgnored() {
+        // :: Setup
+        Treatments.create(10, 1, JoH.tsl());
+
+        // :: Act
+        receive("dat", CipherUtils.encryptString(Long.toString(JoH.tsl() + 2 * Constants.DAY_IN_MS)));
+
+        // :: Verify
+        assertThat(Treatments.last()).isNotNull();
+    }
+
+    /** A delete-all from a phone whose clock is some hours off still deletes the treatments. */
+    @Test
+    public void deleteAllWithTimeHoursOffDeletesTreatments() {
+        // :: Setup
+        Treatments.create(10, 1, JoH.tsl());
+
+        // :: Act
+        receive("dat", CipherUtils.encryptString(Long.toString(JoH.tsl() - 20 * Constants.HOUR_IN_MS)));
+
+        // :: Verify
+        assertThat(Treatments.last()).isNull();
+    }
+
+    /** A delete-all whose number is too large to be a time is not acted on. */
+    @Test
+    public void deleteAllWithNumberTooLargeForATimeIsIgnored() {
+        // :: Setup
+        Treatments.create(10, 1, JoH.tsl());
+
+        // :: Act
+        receive("dat", CipherUtils.encryptString("9999999999999999999"));
+
+        // :: Verify
+        assertThat(Treatments.last()).isNotNull();
+    }
+
+    /** A delete-all without a payload is not encrypted, so it could come from anyone, and nothing is deleted. */
+    @Test
+    public void deleteAllWithoutPayloadIsIgnored() {
         // :: Setup
         Treatments.create(10, 1, JoH.tsl());
 
@@ -121,7 +209,28 @@ public class GcmListenerSvcPayloadTest extends RobolectricTestWithConfig {
         receive("dat", "");
 
         // :: Verify
-        assertThat(Treatments.last()).isNull();
+        assertThat(Treatments.last()).isNotNull();
+    }
+
+    /** An ignored delete-all tells the user, in the event log, to update xDrip on all phones. */
+    @Test
+    public void ignoredDeleteAllAsksTheUserToUpdate() {
+        // :: Act
+        receive("dat", "");
+
+        // :: Verify
+        assertThat(eventLogLinesAskingToUpdate()).isEqualTo(1);
+    }
+
+    /** A second ignored delete-all within the hour does not tell the user again. */
+    @Test
+    public void secondIgnoredDeleteAllWithinTheHourIsNotRepeated() {
+        // :: Act
+        receive("dat", "");
+        receive("dat", "");
+
+        // :: Verify
+        assertThat(eventLogLinesAskingToUpdate()).isEqualTo(1);
     }
 
     /** A delete-all whose payload was encrypted with another key does not decrypt, so nothing is deleted. */
@@ -135,6 +244,16 @@ public class GcmListenerSvcPayloadTest extends RobolectricTestWithConfig {
 
         // :: Verify
         assertThat(Treatments.last()).isNotNull();
+    }
+
+    /** A delete-all that does not decrypt is dropped as a whole, so it is not mistaken for one from an older xDrip. */
+    @Test
+    public void deleteAllWithPayloadFromAnotherKeyDoesNotAskTheUserToUpdate() {
+        // :: Act
+        receive("dat", encryptedWithAnotherKey(Long.toString(JoH.tsl())));
+
+        // :: Verify
+        assertThat(eventLogLinesAskingToUpdate()).isEqualTo(0);
     }
 
     // ===== Clearing a calibration ====================================================================================
@@ -163,6 +282,38 @@ public class GcmListenerSvcPayloadTest extends RobolectricTestWithConfig {
 
         // :: Verify
         assertThat(Calibration.byuuid(CALIBRATION_UUID).slope_confidence).isEqualTo(1);
+    }
+
+    // ===== Messages from the server ==================================================================================
+
+    /** The server sends a cease without the group key, so a cease without a payload stops sync. */
+    @Test
+    public void ceaseWithoutPayloadStopsSync() {
+        // :: Act
+        receive("cease3", "");
+
+        // :: Verify
+        assertThat(GcmActivity.cease_all_activity).isTrue();
+    }
+
+    /** The server cannot encrypt with the group key, so a cease with a plain-text payload still stops sync. */
+    @Test
+    public void ceaseWithPlainTextPayloadStopsSync() {
+        // :: Act
+        receive("cease3", "server maintenance");
+
+        // :: Verify
+        assertThat(GcmActivity.cease_all_activity).isTrue();
+    }
+
+    /** A short plain-text cease also stops sync, as it did before payloads were checked. */
+    @Test
+    public void ceaseWithShortPlainTextPayloadStopsSync() {
+        // :: Act
+        receive("cease0", "abuse");
+
+        // :: Verify
+        assertThat(GcmActivity.cease_all_activity).isTrue();
     }
 
     // ===== Helpers ===================================================================================================
@@ -196,6 +347,15 @@ public class GcmListenerSvcPayloadTest extends RobolectricTestWithConfig {
         calibration.sensor_confidence = 1;
         calibration.slope = 1;
         calibration.save();
+    }
+
+    /** Counts the lines in the user's event log that ask to update xDrip after an ignored delete-all. */
+    private static int eventLogLinesAskingToUpdate() {
+        int count = 0;
+        for (final UserError line : UserError.all()) {
+            if (line.message.contains(IGNORED_DELETE_ALL_NOTICE)) count++;
+        }
+        return count;
     }
 
     private static void deleteSensorsAndCalibrations() {
