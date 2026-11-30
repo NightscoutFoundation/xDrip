@@ -199,6 +199,12 @@ public class GcmListenerSvc extends JamListenerSvc {
                 if (payload == null) payload = "";
                 if (action == null) action = "null";
 
+                // Counted as traffic even when dropped below, so the sync status still shows that messages arrive.
+                lastMessageReceived = tsl();
+
+                // A sender encrypts every payload that is not empty, so a short one was never encrypted and
+                // cannot be trusted. It is dropped, as is a text payload that does not decrypt with our key.
+                // An empty payload is still accepted, because some actions are sent without one.
                 if (payload.length() > 16) {
                     if (GoogleDriveInterface.keyInitialized()) {
 
@@ -236,23 +242,22 @@ public class GcmListenerSvc extends JamListenerSvc {
                                     if (decrypted_payload.length() > 0) {
                                         payload = decrypted_payload;
                                     } else {
-                                        Log.e(TAG, "Couldn't decrypt payload!");
-                                        payload = "";
+                                        Log.e(TAG, "Couldn't decrypt payload! Dropping action: " + action);
                                         Home.toaststaticnext("Having problems decrypting incoming data - check keys");
+                                        return;
                                     }
                                 }
                         }
                     } else {
-                        Log.e(TAG, "Couldn't decrypt as key not initialized");
-                        payload = "";
+                        Log.e(TAG, "Couldn't decrypt as key not initialized. Dropping action: " + action);
+                        return;
                     }
-                } else {
-                    if (payload.length() > 0)
-                        UserError.Log.wtf(TAG, "Got short payload: " + payload + " on action: " + action);
+                } else if (payload.length() > 0) {
+                    UserError.Log.wtf(TAG, "Got unencrypted short payload, dropping action: " + action);
+                    return;
                 }
 
                 Log.i(TAG, "Got action: " + action + " with payload: " + payload);
-                lastMessageReceived = tsl();
 
 
                 // new treatment
