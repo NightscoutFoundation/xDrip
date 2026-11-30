@@ -4,7 +4,10 @@ import android.util.Base64;
 
 import androidx.preference.PreferenceManager;
 
+import com.activeandroid.query.Delete;
+import com.eveningoutpost.dexdrip.models.Calibration;
 import com.eveningoutpost.dexdrip.models.JoH;
+import com.eveningoutpost.dexdrip.models.Sensor;
 import com.eveningoutpost.dexdrip.models.Treatments;
 import com.eveningoutpost.dexdrip.utils.CipherUtils;
 import com.google.firebase.messaging.RemoteMessage;
@@ -26,7 +29,8 @@ import static com.google.common.truth.Truth.assertThat;
  * A sync sender always encrypts a non-empty payload with the group key, so an inbound payload that
  * is not empty must decrypt before the action runs. A short payload that was never encrypted, or a
  * payload that does not decrypt with our key, is dropped instead of being acted on. An empty
- * payload is still accepted, because some actions are sent without one.
+ * payload is still accepted where a sender may send one, but not for clearing a calibration, which
+ * senders have named since 2017.
  * <p>
  * Messages are delivered the way xDrip Cloud delivers them: through an injectable service, with
  * the channel in {@code yfrom}.
@@ -37,6 +41,7 @@ public class GcmListenerSvcPayloadTest extends RobolectricTestWithConfig {
 
     private static final String SHORT_UUID = "short-uuid";
     private static final String SIXTEEN_CHAR_UUID = "sixteen-char-id1";
+    private static final String CALIBRATION_UUID = "calibration-uuid";
 
     // ===== Setup =====================================================================================================
 
@@ -50,12 +55,14 @@ public class GcmListenerSvcPayloadTest extends RobolectricTestWithConfig {
         Home.resetFollowerCacheForTests();
         GcmActivity.cease_all_activity = false;
         Treatments.delete_all();
+        deleteSensorsAndCalibrations();
     }
 
     /** Clears the store and the treatments, then caches "not a follower", so later tests never see one. */
     @After
     public void tearDown() {
         Treatments.delete_all();
+        deleteSensorsAndCalibrations();
         PreferenceManager.getDefaultSharedPreferences(xdrip.getAppContext()).edit().clear().commit();
         Home.resetFollowerCacheForTests();
         Home.get_follower();
@@ -130,6 +137,34 @@ public class GcmListenerSvcPayloadTest extends RobolectricTestWithConfig {
         assertThat(Treatments.last()).isNotNull();
     }
 
+    // ===== Clearing a calibration ====================================================================================
+
+    /** A clear of one calibration, encrypted with the group key, clears it. */
+    @Test
+    public void encryptedClearOfOneCalibrationClearsIt() {
+        // :: Setup
+        createValidCalibration();
+
+        // :: Act
+        receive("clc", CipherUtils.encryptString(CALIBRATION_UUID));
+
+        // :: Verify
+        assertThat(Calibration.byuuid(CALIBRATION_UUID).slope_confidence).isEqualTo(0);
+    }
+
+    /** A clear without a payload names no calibration, so the last calibration is kept. */
+    @Test
+    public void clearCalibrationWithoutPayloadIsIgnored() {
+        // :: Setup
+        createValidCalibration();
+
+        // :: Act
+        receive("clc", "");
+
+        // :: Verify
+        assertThat(Calibration.byuuid(CALIBRATION_UUID).slope_confidence).isEqualTo(1);
+    }
+
     // ===== Helpers ===================================================================================================
 
     /** Delivers one sync message on our own channel, from another device in the group. */
@@ -144,6 +179,28 @@ public class GcmListenerSvcPayloadTest extends RobolectricTestWithConfig {
         final GcmListenerSvc service = new GcmListenerSvc();
         service.setInjectable();
         service.onMessageReceived(new RemoteMessage.Builder("internal").setData(map).build());
+    }
+
+    /** Starts a sensor and saves one valid calibration for it. */
+    private static void createValidCalibration() {
+        final Sensor sensor = new Sensor();
+        sensor.started_at = JoH.tsl() - 3_600_000;
+        sensor.uuid = "sensor-uuid";
+        sensor.save();
+
+        final Calibration calibration = new Calibration();
+        calibration.sensor = sensor;
+        calibration.timestamp = JoH.tsl();
+        calibration.uuid = CALIBRATION_UUID;
+        calibration.slope_confidence = 1;
+        calibration.sensor_confidence = 1;
+        calibration.slope = 1;
+        calibration.save();
+    }
+
+    private static void deleteSensorsAndCalibrations() {
+        new Delete().from(Calibration.class).execute();
+        new Delete().from(Sensor.class).execute();
     }
 
     /** Encrypts the text the way a sender does, but with a key that is not ours. */

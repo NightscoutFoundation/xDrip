@@ -279,7 +279,8 @@ public class GcmListenerSvc extends JamListenerSvc {
                         if (payload.length() > 0) {
                             Calibration.clearCalibrationByUUID(payload);
                         } else {
-                            Calibration.clearLastCalibration();
+                            // Senders have named the calibration since 2017, so this did not come from one of them.
+                            UserError.Log.e(TAG, "Ignoring clear calibration without a calibration id");
                         }
                     }
                 } else if (action.equals("cal")) {
