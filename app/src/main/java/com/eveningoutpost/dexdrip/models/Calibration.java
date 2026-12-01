@@ -391,7 +391,7 @@ public class Calibration extends Model {
         calibrations.add(higherCalibration);
 
         for (Calibration calibration : calibrations) {
-            calibration.timestamp = new Date().getTime();
+            calibration.timestamp = JoH.tsl();
             calibration.sensor_uuid = sensor.uuid;
             calibration.slope_confidence = .5;
             calibration.distance_from_estimate = 0;
@@ -892,7 +892,11 @@ public class Calibration extends Model {
     private double calculateWeight() {
         double firstTimeStarted = Calibration.first().sensor_age_at_time_of_estimation;
         double lastTimeStarted = Calibration.last().sensor_age_at_time_of_estimation;
-        double time_percentage = Math.min(((sensor_age_at_time_of_estimation - firstTimeStarted) / (lastTimeStarted - firstTimeStarted)) / (.85), 1);
+        // When this, the first and the last calibration were made in the same millisecond, as the two from an
+        // initial calibration can be, the division below is 0/0. This calibration is then the latest: full weight.
+        boolean sameMillisecond = lastTimeStarted == firstTimeStarted && sensor_age_at_time_of_estimation == firstTimeStarted;
+        double time_percentage = sameMillisecond ? 1
+                : Math.min(((sensor_age_at_time_of_estimation - firstTimeStarted) / (lastTimeStarted - firstTimeStarted)) / (.85), 1);
         time_percentage = (time_percentage + .01);
         Log.i(TAG, "CALIBRATIONS TIME PERCENTAGE WEIGHT: " + time_percentage);
         return Math.max((((((slope_confidence + sensor_confidence) * (time_percentage))) / 2) * 100), 1);
