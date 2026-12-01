@@ -311,7 +311,7 @@
     <string name="alert_volume_profile">Профил на Обем</string>
     <string name="smart_alerting">Умни Аларми</string>
     <string name="dont_alarm_during_phone_calls">Не пускай аларми по време на тел. обаждания</string>
-    <string name="start_snoozed">Започни Snoozе-нато</string>
+    <string name="start_snoozed">Започни отложено</string>
     <string name="adjust_all_by_a_factor">Коригирай всички по множител</string>
     <string name="reset">Ресет</string>
     <string name="pebble_and_android_wear_options">Опции за различни часовници</string>
@@ -1804,6 +1804,10 @@
     <plurals name="sensor_expires">
         <item quantity="one">Изтича: %sd</item>
         <item quantity="other">Изтича: %sd</item>
+    </plurals>
+    <plurals name="sensor_age">
+        <item quantity="one">Възраст: %sд</item>
+        <item quantity="other">Възраст: %sd</item>
     </plurals>
     <string name="external_status_strings_eg_tbr">Низове(Strings) от външно състояние, напр. TBR от AAPS</string>
     <string name="accept_external_status">Приемане на външно състояние</string>
