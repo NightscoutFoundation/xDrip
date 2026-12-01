@@ -7,6 +7,7 @@ import com.eveningoutpost.dexdrip.models.BgReading;
 import com.eveningoutpost.dexdrip.models.JoH;
 import com.eveningoutpost.dexdrip.utilitymodels.Constants;
 import com.eveningoutpost.dexdrip.utilitymodels.PersistentStore;
+import com.eveningoutpost.dexdrip.utilitymodels.Pref;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -284,6 +285,46 @@ public class UiBasedCollectorTest extends RobolectricTestWithConfig {
         // :: Verify - 11th same value rejected by jam detection
         assertWithMessage("11th identical value rejected by jam detection")
                 .that(ui.handleNewValue(start + Constants.MINUTE_IN_MS * 10 * 10, 100)).isFalse();
+    }
+
+    @Test
+    public void tryExtractStringUnitTest() {
+        val ui = new UiBasedCollector();
+
+        for (val xdripUsingMgdl : new boolean[]{true, false}) {
+            Pref.setBoolean("units", xdripUsingMgdl);
+            val mode = xdripUsingMgdl ? "xDrip mg/dL: " : "xDrip mmol/L: ";
+
+            // 1. Explicit unit in notification text (package name has no unit)
+            ui.lastPackage = "com.example.cgm";
+            assertWithMessage(mode + "explicit mmol decimal").that(ui.tryExtractString("5.5 mmol/L")).isEqualTo(99);
+            assertWithMessage(mode + "explicit mmol integer").that(ui.tryExtractString("5 mmol/L")).isEqualTo(90);
+            assertWithMessage(mode + "explicit mg/dL").that(ui.tryExtractString("110 mg/dL")).isEqualTo(110);
+
+            // 2. Unit encoded in package name (notification text has no unit)
+            ui.lastPackage = "com.example.cgm.mmol";
+            assertWithMessage(mode + "mmol package decimal").that(ui.tryExtractString("6.0")).isEqualTo(108);
+            assertWithMessage(mode + "mmol package integer").that(ui.tryExtractString("6")).isEqualTo(108);
+
+            ui.lastPackage = "com.example.cgm.mmoll";
+            assertWithMessage(mode + "mmoll package decimal").that(ui.tryExtractString("6.0")).isEqualTo(108);
+
+            ui.lastPackage = "com.example.cgm.mgdl";
+            assertWithMessage(mode + "mgdl package integer").that(ui.tryExtractString("115")).isEqualTo(115);
+
+            // 3. Neither package name nor notification text includes unit (deduced by decimal & threshold 29)
+            ui.lastPackage = "com.example.cgm";
+            assertWithMessage(mode + "unitless dot decimal < 29").that(ui.tryExtractString("6.2")).isEqualTo(112);
+            assertWithMessage(mode + "unitless comma decimal < 29").that(ui.tryExtractString("6,2")).isEqualTo(112);
+            assertWithMessage(mode + "unitless integer > 29").that(ui.tryExtractString("110")).isEqualTo(110);
+            assertWithMessage(mode + "unitless integer just above threshold").that(ui.tryExtractString("30")).isEqualTo(30);
+
+            // 4. False-positive safeguards (should return -1)
+            assertWithMessage(mode + "bare integer < 29 without explicit mmol").that(ui.tryExtractString("5")).isEqualTo(-1);
+            assertWithMessage(mode + "integer equal to threshold 29").that(ui.tryExtractString("29")).isEqualTo(-1);
+            assertWithMessage(mode + "decimal equal to threshold 29").that(ui.tryExtractString("29.0")).isEqualTo(-1);
+            assertWithMessage(mode + "decimal > 29").that(ui.tryExtractString("110.0")).isEqualTo(-1);
+        }
     }
 
 }

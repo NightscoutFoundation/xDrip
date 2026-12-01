@@ -387,16 +387,21 @@ public class UiBasedCollector extends NotificationListenerService {
             val ftext = filterString(text);
 
             if (!explicitMgdl && isValidMmol(ftext)) {
+                // Neither the package name nor the notification contains mg/dL and there is a decimal point
                 val result = JoH.tolerantParseDouble(ftext, -1);
-                if (result != -1 && (explicitMmol || result <= UNIT_DEDUCTION_THRESHOLD)) {
+                if (result != -1 && (explicitMmol || result < UNIT_DEDUCTION_THRESHOLD)) {
+                    // Either the package name or the notification contains mmol or the value is less than the deduction threshold
                     mgdl = (int) Math.round(Unitized.mgdlConvert(result));
                 }
             } else {
+                // Either the package name or the notification contains mg/dL or there is no decimal point
                 val parsed = JoH.tolerantParseInt(ftext, -1);
                 if (parsed != -1) {
-                    if (explicitMmol && parsed <= UNIT_DEDUCTION_THRESHOLD) {
+                    if (explicitMmol && parsed < UNIT_DEDUCTION_THRESHOLD) {
+                        // Either the package name or the notification contains mmol and the value is less than the deduction threshold
                         mgdl = (int) Math.round(Unitized.mgdlConvert(parsed));
                     } else if (!explicitMmol && parsed > UNIT_DEDUCTION_THRESHOLD) {
+                        // Neither the package name nor the notification contains mmol and the value is greater than the deduction threshold
                         mgdl = parsed;
                     }
                 }
