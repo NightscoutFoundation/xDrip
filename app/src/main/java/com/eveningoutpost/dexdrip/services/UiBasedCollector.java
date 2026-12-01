@@ -2,6 +2,7 @@ package com.eveningoutpost.dexdrip.services;
 
 import static com.eveningoutpost.dexdrip.cgm.dex.ClassifierAction.lastReadingTimestamp;
 import static com.eveningoutpost.dexdrip.models.JoH.msSince;
+import static com.eveningoutpost.dexdrip.utilitymodels.Constants.UNIT_DEDUCTION_THRESHOLD;
 import static com.eveningoutpost.dexdrip.utils.DexCollectionType.UiBased;
 import static com.eveningoutpost.dexdrip.utils.DexCollectionType.getDexCollectionType;
 import static com.eveningoutpost.dexdrip.xdrip.gs;
@@ -11,7 +12,6 @@ import android.app.Notification;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.os.Build;
 import android.os.IBinder;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
@@ -27,7 +27,6 @@ import androidx.annotation.VisibleForTesting;
 
 import com.eveningoutpost.dexdrip.BestGlucose;
 import com.eveningoutpost.dexdrip.R;
-import com.eveningoutpost.dexdrip.alert.Persist;
 import com.eveningoutpost.dexdrip.cgm.dex.BlueTails;
 import com.eveningoutpost.dexdrip.models.BgReading;
 import com.eveningoutpost.dexdrip.models.JoH;
@@ -277,10 +276,8 @@ public class UiBasedCollector extends NotificationListenerService {
         }
         JoH.dumpBundle(notification.extras, TAG);
         if (notification.contentView != null) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val cid = notification.getChannelId();
-                UserError.Log.d(TAG, "Channel ID: " + cid);
-            }
+            val cid = notification.getChannelId();
+            UserError.Log.d(TAG, "Channel ID: " + cid);
             processRemote(notification.contentView);
         } else {
             int mgdl;
@@ -383,14 +380,24 @@ public class UiBasedCollector extends NotificationListenerService {
     int tryExtractString(final String text) {
         int mgdl = -1;
         try {
+            val lower = text != null ? text.toLowerCase() : "";
+            val explicitMmol = lower.contains("mmol") || packageNameContainsMmol(lastPackage);
+            val explicitMgdl = lower.contains("mg/d") || packageNameContainsMgdl(lastPackage);
+
             val ftext = filterString(text);
-            if (Unitized.usingMgDl()) {
-                mgdl = Integer.parseInt(ftext);
+
+            if (!explicitMgdl && isValidMmol(ftext)) {
+                val result = JoH.tolerantParseDouble(ftext, -1);
+                if (result != -1 && (explicitMmol || result <= UNIT_DEDUCTION_THRESHOLD)) {
+                    mgdl = (int) Math.round(Unitized.mgdlConvert(result));
+                }
             } else {
-                if (isValidMmol(ftext)) {
-                    val result = JoH.tolerantParseDouble(ftext, -1);
-                    if (result != -1) {
-                        mgdl = (int) Math.round(Unitized.mgdlConvert(result));
+                val parsed = JoH.tolerantParseInt(ftext, -1);
+                if (parsed != -1) {
+                    if (explicitMmol && parsed <= UNIT_DEDUCTION_THRESHOLD) {
+                        mgdl = (int) Math.round(Unitized.mgdlConvert(parsed));
+                    } else if (!explicitMmol && parsed > UNIT_DEDUCTION_THRESHOLD) {
+                        mgdl = parsed;
                     }
                 }
             }
@@ -398,6 +405,16 @@ public class UiBasedCollector extends NotificationListenerService {
             UserError.Log.d(TAG, "Got exception in tryExtractString: " + e);
         }
         return mgdl;
+    }
+
+    private static boolean packageNameContainsMmol(final String pkg) {
+        if (pkg == null) return false;
+        return pkg.toLowerCase().contains("mmol");
+    }
+
+    private static boolean packageNameContainsMgdl(final String pkg) {
+        if (pkg == null) return false;
+        return pkg.toLowerCase().contains("mgdl");
     }
 
     boolean handleNewValue(final int mgdl) {
