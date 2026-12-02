@@ -385,19 +385,18 @@ public class UiBasedCollector extends NotificationListenerService {
             val textMgdl = lower.contains("mg/d");
 
             val explicitMmol = textMmol || (!textMgdl && packageNameContainsMmol(lastPackage));
-            val explicitMgdl = textMgdl || (!textMmol && packageNameContainsMgdl(lastPackage));
 
             val ftext = filterString(text);
 
-            if (!explicitMgdl && isValidMmol(ftext)) {
-                // Neither the package name nor the notification indicates mg/dL and there is a decimal point
+            if (!textMgdl && isValidMmol(ftext)) {
+                // The notification does not contain mg/dL and there is a decimal point
                 val result = JoH.tolerantParseDouble(ftext, -1);
                 if (result != -1 && (explicitMmol || result < UNIT_DEDUCTION_THRESHOLD)) {
                     // Either the package name or the notification indicates mmol or the value is less than the deduction threshold
                     mgdl = (int) Math.round(Unitized.mgdlConvert(result));
                 }
             } else {
-                // Either mg/dL is indicated or there is no decimal point
+                // Either the notification contains mg/dL or there is no decimal point
                 val parsed = JoH.tolerantParseInt(ftext, -1);
                 if (parsed != -1) {
                     if (explicitMmol && parsed < UNIT_DEDUCTION_THRESHOLD) {
@@ -418,11 +417,6 @@ public class UiBasedCollector extends NotificationListenerService {
     private static boolean packageNameContainsMmol(final String pkg) {
         if (pkg == null) return false;
         return pkg.toLowerCase().contains("mmol");
-    }
-
-    private static boolean packageNameContainsMgdl(final String pkg) {
-        if (pkg == null) return false;
-        return pkg.toLowerCase().contains("mgdl");
     }
 
     boolean handleNewValue(final int mgdl) {

@@ -315,7 +315,7 @@ public class UiBasedCollectorTest extends RobolectricTestWithConfig {
 
         ui.lastPackage = "com.example.cgm.mgdl";
         assertWithMessage("explicit mmol overrides mgdl package").that(ui.tryExtractString("5.5 mmol/L")).isEqualTo(99);
-        assertWithMessage("unitless decimal rejected on mgdl package").that(ui.tryExtractString("5.5")).isEqualTo(-1);
+        assertWithMessage("unitless decimal < 29 accepted as mmol on mgdl package").that(ui.tryExtractString("10.1")).isEqualTo(182);
 
         // 4. Neither package name nor notification text includes unit (deduced by decimal & threshold 29)
         ui.lastPackage = "com.example.cgm";
