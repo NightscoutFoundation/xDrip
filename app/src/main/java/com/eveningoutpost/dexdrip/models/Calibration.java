@@ -278,6 +278,8 @@ public class Calibration extends Model {
     @Column(name = "second_scale")
     public double second_scale;
 
+    // TODO Remove initial calibration code from xDrip as no device in the market requires it any longer.
+    //  After which, its tests in CalibrationTest can be removed as well.
     public static void initialCalibration(double bg1, double bg2, Context context) {
         if (refuseCalibration()) return;
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);

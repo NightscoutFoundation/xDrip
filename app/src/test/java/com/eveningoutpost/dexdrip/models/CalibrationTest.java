@@ -32,6 +32,8 @@ public class CalibrationTest extends RobolectricTestWithConfig {
         ShadowSystemClock.advanceBy(Duration.ofMillis(new Date().getTime() - JoH.tsl()));
     }
 
+    // TODO Remove initial calibration code from xDrip as no device in the market requires it any longer.
+    //  After which, this test can be removed as well.
     @Test
     public void initialCalibration_raisingBg_OK() {
         // :: Setup
@@ -66,6 +68,8 @@ public class CalibrationTest extends RobolectricTestWithConfig {
         assertThat(calibration2.intercept).isWithin(0.001).of(10);
     }
 
+    // TODO Remove initial calibration code from xDrip as no device in the market requires it any longer.
+    //  After which, this test can be removed as well.
     @Test
     public void initialCalibration_fallingBg_OK() {
         // :: Setup
