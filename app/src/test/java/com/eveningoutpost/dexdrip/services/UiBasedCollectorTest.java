@@ -308,14 +308,23 @@ public class UiBasedCollectorTest extends RobolectricTestWithConfig {
         ui.lastPackage = "com.example.cgm.mgdl";
         assertWithMessage("mgdl package integer").that(ui.tryExtractString("115")).isEqualTo(115);
 
-        // 3. Neither package name nor notification text includes unit (deduced by decimal & threshold 29)
+        // 3. Explicit unit in notification text overrides opposite unit in package name
+        ui.lastPackage = "com.example.cgm.mmol";
+        assertWithMessage("explicit mg/dL overrides mmol package").that(ui.tryExtractString("115 mg/dL")).isEqualTo(115);
+        assertWithMessage("unitless > 29 rejected on mmol package").that(ui.tryExtractString("115")).isEqualTo(-1);
+
+        ui.lastPackage = "com.example.cgm.mgdl";
+        assertWithMessage("explicit mmol overrides mgdl package").that(ui.tryExtractString("5.5 mmol/L")).isEqualTo(99);
+        assertWithMessage("unitless decimal rejected on mgdl package").that(ui.tryExtractString("5.5")).isEqualTo(-1);
+
+        // 4. Neither package name nor notification text includes unit (deduced by decimal & threshold 29)
         ui.lastPackage = "com.example.cgm";
         assertWithMessage("unitless dot decimal < 29").that(ui.tryExtractString("6.2")).isEqualTo(112);
         assertWithMessage("unitless comma decimal < 29").that(ui.tryExtractString("6,2")).isEqualTo(112);
         assertWithMessage("unitless integer > 29").that(ui.tryExtractString("110")).isEqualTo(110);
         assertWithMessage("unitless integer just above threshold").that(ui.tryExtractString("30")).isEqualTo(30);
 
-        // 4. False-positive safeguards (should return -1)
+        // 5. False-positive safeguards (should return -1)
         assertWithMessage("bare integer < 29 without explicit mmol").that(ui.tryExtractString("5")).isEqualTo(-1);
         assertWithMessage("integer equal to threshold 29").that(ui.tryExtractString("29")).isEqualTo(-1);
         assertWithMessage("decimal equal to threshold 29").that(ui.tryExtractString("29.0")).isEqualTo(-1);

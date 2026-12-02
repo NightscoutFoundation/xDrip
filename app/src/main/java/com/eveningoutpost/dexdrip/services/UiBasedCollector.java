@@ -381,27 +381,30 @@ public class UiBasedCollector extends NotificationListenerService {
         int mgdl = -1;
         try {
             val lower = text != null ? text.toLowerCase() : "";
-            val explicitMmol = lower.contains("mmol") || packageNameContainsMmol(lastPackage);
-            val explicitMgdl = lower.contains("mg/d") || packageNameContainsMgdl(lastPackage);
+            val textMmol = lower.contains("mmol");
+            val textMgdl = lower.contains("mg/d");
+
+            val explicitMmol = textMmol || (!textMgdl && packageNameContainsMmol(lastPackage));
+            val explicitMgdl = textMgdl || (!textMmol && packageNameContainsMgdl(lastPackage));
 
             val ftext = filterString(text);
 
             if (!explicitMgdl && isValidMmol(ftext)) {
-                // Neither the package name nor the notification contains mg/dL and there is a decimal point
+                // Neither the package name nor the notification indicates mg/dL and there is a decimal point
                 val result = JoH.tolerantParseDouble(ftext, -1);
                 if (result != -1 && (explicitMmol || result < UNIT_DEDUCTION_THRESHOLD)) {
-                    // Either the package name or the notification contains mmol or the value is less than the deduction threshold
+                    // Either the package name or the notification indicates mmol or the value is less than the deduction threshold
                     mgdl = (int) Math.round(Unitized.mgdlConvert(result));
                 }
             } else {
-                // Either the package name or the notification contains mg/dL or there is no decimal point
+                // Either mg/dL is indicated or there is no decimal point
                 val parsed = JoH.tolerantParseInt(ftext, -1);
                 if (parsed != -1) {
                     if (explicitMmol && parsed < UNIT_DEDUCTION_THRESHOLD) {
-                        // Either the package name or the notification contains mmol and the value is less than the deduction threshold
+                        // Either the package name or the notification indicates mmol and the value is less than the deduction threshold
                         mgdl = (int) Math.round(Unitized.mgdlConvert(parsed));
                     } else if (!explicitMmol && parsed > UNIT_DEDUCTION_THRESHOLD) {
-                        // Neither the package name nor the notification contains mmol and the value is greater than the deduction threshold
+                        // Neither the package name nor the notification indicates mmol and the value is greater than the deduction threshold
                         mgdl = parsed;
                     }
                 }
