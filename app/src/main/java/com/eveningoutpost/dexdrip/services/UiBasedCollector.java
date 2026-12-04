@@ -110,6 +110,7 @@ public class UiBasedCollector extends NotificationListenerService {
         coOptedPackages.add("com.ottai.seas");
         coOptedPackages.add("com.microtech.aidexx"); //for microtech china version
         coOptedPackages.add("com.sisensing.eco"); //for SiSensing Eco China version
+        coOptedPackages.add("com.sisensing.companion.seas");
         coOptedPackages.add("com.ottai.tag"); // //for ottai china version
         coOptedPackages.add("com.senseonics.eversense365.us");
         coOptedPackages.add("com.kakaohealthcare.pasta"); // A Health app for sensors that we already collect from
@@ -137,6 +138,7 @@ public class UiBasedCollector extends NotificationListenerService {
         coOptedPackagesAll.add("com.ottai.seas");
         coOptedPackagesAll.add("com.microtech.aidexx"); //for microtech china version
         coOptedPackagesAll.add("com.sisensing.eco"); //for SiSensing Eco China version
+        coOptedPackagesAll.add("com.sisensing.companion.seas");
         coOptedPackagesAll.add("com.ottai.tag"); // //for ottai china version
         coOptedPackagesAll.add("com.senseonics.eversense365.us");
         coOptedPackagesAll.add("com.kakaohealthcare.pasta"); // Experiment
