@@ -348,14 +348,15 @@ public class NocturneUploader {
         // their own because the server stores a meal as a correlated bolus +
         // carb intake pair sharing the meal's sync identifier, so the bolus
         // and carb intake deletes below cover meal deletion too.
-        // Basal injections are uploaded under suffixed sync identifiers (uuid,
-        // uuid-2, ... — see suffixedSyncId) and the server matches them exactly,
-        // so deleteBasalInjections walks the series. Boluses use the same
-        // suffixes but only the bare uuid is tried below.
+        // Boluses and basal injections are uploaded under suffixed sync
+        // identifiers (uuid, uuid-2, ... — see suffixedSyncId) and the server
+        // matches them exactly, so deleteSeries walks each series.
         for (final String uuid : uuids) {
             DeleteOutcome outcome = DeleteOutcome.NOT_FOUND;
-            outcome = outcome.merge(deleteBySyncId(() -> bolusApi.bolusDeleteBySyncIdentifier(DATA_SOURCE, uuid), "bolus", uuid));
-            outcome = outcome.merge(deleteBasalInjections(basalInjectionApi, uuid));
+            outcome = outcome.merge(deleteSeries(
+                    syncId -> bolusApi.bolusDeleteBySyncIdentifierCall(DATA_SOURCE, syncId, null), "bolus", uuid));
+            outcome = outcome.merge(deleteSeries(
+                    syncId -> basalInjectionApi.basalInjectionDeleteBySyncIdentifierCall(DATA_SOURCE, syncId, null), "basal injection", uuid));
             outcome = outcome.merge(deleteBySyncId(() -> carbIntakeApi.carbIntakeDeleteBySyncIdentifier(DATA_SOURCE, uuid), "carbs", uuid));
             outcome = outcome.merge(deleteBySyncId(() -> noteApi.noteDeleteBySyncIdentifier(DATA_SOURCE, uuid), "note", uuid));
             outcome = outcome.merge(deleteBySyncId(() -> deviceEventApi.deviceEventDeleteBySyncIdentifier(DATA_SOURCE, uuid), "device event", uuid));
@@ -369,24 +370,47 @@ public class NocturneUploader {
         return allOk;
     }
 
-    // Upper bound on the suffixed basal sync ids tried per treatment; far more
-    // long-acting doses than any single treatment carries.
-    private static final int MAX_BASAL_INJECTIONS_PER_TREATMENT = 20;
+    // Upper bound on the suffixed sync ids tried per treatment and resource;
+    // far more injections than any single treatment carries.
+    private static final int MAX_RECORDS_PER_TREATMENT = 20;
+
+    // Per resource and treatment uuid: 1 + the index of the sync id whose
+    // delete failed, so the retry knows where the series stopped. Absent (0)
+    // when no delete of that series is pending.
+    private static final String DELETE_RESUME_PREFIX = "nocturne_delete_resume_";
+
+    private interface SyncIdDeleteCall {
+        okhttp3.Call build(String syncId) throws ApiException;
+    }
 
     /**
-     * Deletes every basal injection uploaded for a treatment. Uploads number
-     * them contiguously from the bare uuid, so the walk stops at the first
-     * sync id the server reports as absent (404).
+     * Deletes every record of one resource uploaded for a treatment. Uploads
+     * number them contiguously from the bare uuid, so the walk stops at the
+     * first sync id the server reports as absent (404).
+     * <p>
+     * A walk that errors partway has already deleted the sync ids before the
+     * error, so a retry starting at the bare uuid would get 404 there and stop
+     * with the rest still stored. The failed index is therefore persisted, and
+     * the retry resumes from it. A 404 at that index doesn't end the retry:
+     * the failed request may have been applied with only its response lost.
      */
-    private DeleteOutcome deleteBasalInjections(final BasalInjectionApi basalInjectionApi, final String uuid) {
+    private DeleteOutcome deleteSeries(final SyncIdDeleteCall call, final String what, final String uuid) {
+        final String resumeKey = DELETE_RESUME_PREFIX + what.replace(' ', '_') + "_" + uuid;
+        final int resumeAt = (int) PersistentStore.getLong(resumeKey) - 1;
+        final int start = Math.max(resumeAt, 0);
         DeleteOutcome outcome = DeleteOutcome.NOT_FOUND;
-        for (int i = 0; i < MAX_BASAL_INJECTIONS_PER_TREATMENT; i++) {
+        for (int i = start; i < MAX_RECORDS_PER_TREATMENT; i++) {
             final String syncId = suffixedSyncId(uuid, i);
-            final DeleteOutcome one = deleteBySyncId(
-                    () -> send(basalInjectionApi.basalInjectionDeleteBySyncIdentifierCall(DATA_SOURCE, syncId, null)),
-                    "basal injection", syncId);
+            final DeleteOutcome one = deleteBySyncId(() -> send(call.build(syncId)), what, syncId);
+            if (one == DeleteOutcome.ERROR) {
+                PersistentStore.setLong(resumeKey, i + 1);
+                return DeleteOutcome.ERROR;
+            }
             outcome = outcome.merge(one);
-            if (one != DeleteOutcome.DELETED) break;
+            if (one == DeleteOutcome.NOT_FOUND && i != resumeAt) break;
+        }
+        if (resumeAt >= 0) {
+            PersistentStore.removeItem(resumeKey);
         }
         return outcome;
     }
