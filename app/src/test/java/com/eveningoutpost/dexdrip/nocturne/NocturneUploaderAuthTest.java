@@ -47,8 +47,11 @@ public class NocturneUploaderAuthTest extends RobolectricTestWithConfig {
     private static final String TOKEN_PATH = "/api/oauth/token";
     private static final String REFRESHED_TOKEN = "access-token-after-refresh";
 
-    /** Bolus, carb intake, note and device event: the resources a treatment uuid may live in. */
-    private static final int DELETE_ENDPOINTS_PER_TREATMENT = 4;
+    /**
+     * Bolus, basal injection, carb intake, note and device event: the resources a treatment uuid
+     * may live in.
+     */
+    private static final int DELETE_ENDPOINTS_PER_TREATMENT = 5;
 
     /** Every opt-in upload stream. Each one is an extra request if it is left switched on. */
     private static final String[] OPTIONAL_STREAM_KEYS = {

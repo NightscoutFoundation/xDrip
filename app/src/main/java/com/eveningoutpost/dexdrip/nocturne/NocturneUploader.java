@@ -338,6 +338,7 @@ public class NocturneUploader {
         boolean allOk = true;
 
         final BolusApi bolusApi = new BolusApi(apiClient);
+        final BasalInjectionApi basalInjectionApi = new BasalInjectionApi(apiClient);
         final CarbIntakeApi carbIntakeApi = new CarbIntakeApi(apiClient);
         final NoteApi noteApi = new NoteApi(apiClient);
         final DeviceEventApi deviceEventApi = new DeviceEventApi(apiClient);
@@ -347,16 +348,14 @@ public class NocturneUploader {
         // their own because the server stores a meal as a correlated bolus +
         // carb intake pair sharing the meal's sync identifier, so the bolus
         // and carb intake deletes below cover meal deletion too.
-        // Basal injections cannot be deleted here: the SDK/server has no
-        // basalInjectionDeleteBySyncIdentifier endpoint yet (pending upstream),
-        // so deleting a basal-only treatment reports "not found" and completes.
-        // When that endpoint lands, note that multi-record treatments upload
-        // with suffixed sync identifiers (uuid, uuid-2, ... — see
-        // suffixedSyncId), so deletion must match by prefix or correlation id,
-        // not just the bare uuid tried below.
+        // Basal injections are uploaded under suffixed sync identifiers (uuid,
+        // uuid-2, ... — see suffixedSyncId) and the server matches them exactly,
+        // so deleteBasalInjections walks the series. Boluses use the same
+        // suffixes but only the bare uuid is tried below.
         for (final String uuid : uuids) {
             DeleteOutcome outcome = DeleteOutcome.NOT_FOUND;
             outcome = outcome.merge(deleteBySyncId(() -> bolusApi.bolusDeleteBySyncIdentifier(DATA_SOURCE, uuid), "bolus", uuid));
+            outcome = outcome.merge(deleteBasalInjections(basalInjectionApi, uuid));
             outcome = outcome.merge(deleteBySyncId(() -> carbIntakeApi.carbIntakeDeleteBySyncIdentifier(DATA_SOURCE, uuid), "carbs", uuid));
             outcome = outcome.merge(deleteBySyncId(() -> noteApi.noteDeleteBySyncIdentifier(DATA_SOURCE, uuid), "note", uuid));
             outcome = outcome.merge(deleteBySyncId(() -> deviceEventApi.deviceEventDeleteBySyncIdentifier(DATA_SOURCE, uuid), "device event", uuid));
@@ -368,6 +367,28 @@ public class NocturneUploader {
             }
         }
         return allOk;
+    }
+
+    // Upper bound on the suffixed basal sync ids tried per treatment; far more
+    // long-acting doses than any single treatment carries.
+    private static final int MAX_BASAL_INJECTIONS_PER_TREATMENT = 20;
+
+    /**
+     * Deletes every basal injection uploaded for a treatment. Uploads number
+     * them contiguously from the bare uuid, so the walk stops at the first
+     * sync id the server reports as absent (404).
+     */
+    private DeleteOutcome deleteBasalInjections(final BasalInjectionApi basalInjectionApi, final String uuid) {
+        DeleteOutcome outcome = DeleteOutcome.NOT_FOUND;
+        for (int i = 0; i < MAX_BASAL_INJECTIONS_PER_TREATMENT; i++) {
+            final String syncId = suffixedSyncId(uuid, i);
+            final DeleteOutcome one = deleteBySyncId(
+                    () -> send(basalInjectionApi.basalInjectionDeleteBySyncIdentifierCall(DATA_SOURCE, syncId, null)),
+                    "basal injection", syncId);
+            outcome = outcome.merge(one);
+            if (one != DeleteOutcome.DELETED) break;
+        }
+        return outcome;
     }
 
     private interface DeleteCall {

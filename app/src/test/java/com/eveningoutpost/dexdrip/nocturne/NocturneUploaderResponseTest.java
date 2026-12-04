@@ -10,9 +10,16 @@ import org.junit.Before;
 import org.junit.Test;
 import org.nightscoutfoundation.nocturne.ApiClient;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
+import okhttp3.mockwebserver.Dispatcher;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -162,5 +169,74 @@ public class NocturneUploaderResponseTest extends RobolectricTestWithConfig {
         t.uuid = "uuid-note";
 
         assertThat(uploader.uploadTreatments(Collections.singletonList(t))).isTrue();
+    }
+
+    private static final String BASAL_DELETE_PATH = "/api/v4/insulin/basal-injections/by-sync-id";
+
+    /**
+     * Serves deletes by sync identifier from an in-memory set of stored basal
+     * injections: 204 removes a stored one, 404 for anything else. Every other
+     * resource reports 404, as it would for a basal-only treatment.
+     */
+    private List<String> serveBasalDeletes(final Set<String> storedBasalSyncIds, final int basalErrorCode) {
+        final List<String> requests = Collections.synchronizedList(new ArrayList<>());
+        server.setDispatcher(new Dispatcher() {
+            @Override
+            public MockResponse dispatch(final RecordedRequest request) {
+                requests.add(request.getMethod() + " " + request.getPath());
+                final HttpUrl url = request.getRequestUrl();
+                if ("DELETE".equals(request.getMethod()) && url != null
+                        && BASAL_DELETE_PATH.equals(url.encodedPath())) {
+                    if (basalErrorCode != 0) {
+                        return new MockResponse().setResponseCode(basalErrorCode);
+                    }
+                    final String syncId = url.queryParameter("syncIdentifier");
+                    if (syncId != null && storedBasalSyncIds.remove(syncId)) {
+                        return new MockResponse().setResponseCode(204);
+                    }
+                }
+                return new MockResponse().setResponseCode(404);
+            }
+        });
+        return requests;
+    }
+
+    @Test
+    public void deleteTreatments_basalInjection_reachesBasalDeleteEndpoint() {
+        final Set<String> stored = new HashSet<>(Collections.singletonList("uuid-basal"));
+        final List<String> requests = serveBasalDeletes(stored, 0);
+
+        assertThat(uploader.deleteTreatments(Collections.singletonList("uuid-basal"))).isTrue();
+
+        assertThat(requests).contains("DELETE " + BASAL_DELETE_PATH + "?dataSource=xdrip&syncIdentifier=uuid-basal");
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    public void deleteTreatments_severalBasalInjections_deletesEverySuffixedSyncId() {
+        // A treatment with several long-acting doses uploads them as uuid, uuid-2,
+        // uuid-3 (see suffixedSyncId); the server matches sync ids exactly.
+        final Set<String> stored = new HashSet<>(Arrays.asList("uuid-multi", "uuid-multi-2", "uuid-multi-3"));
+        serveBasalDeletes(stored, 0);
+
+        assertThat(uploader.deleteTreatments(Collections.singletonList("uuid-multi"))).isTrue();
+
+        assertThat(stored).isEmpty();
+    }
+
+    @Test
+    public void deleteTreatments_basalAlreadyGone_succeeds() {
+        final List<String> requests = serveBasalDeletes(new HashSet<>(), 0);
+
+        assertThat(uploader.deleteTreatments(Collections.singletonList("uuid-gone"))).isTrue();
+
+        assertThat(requests).contains("DELETE " + BASAL_DELETE_PATH + "?dataSource=xdrip&syncIdentifier=uuid-gone");
+    }
+
+    @Test
+    public void deleteTreatments_basalServerError_failsForRetry() {
+        serveBasalDeletes(new HashSet<>(), 500);
+
+        assertThat(uploader.deleteTreatments(Collections.singletonList("uuid-err"))).isFalse();
     }
 }
