@@ -1682,7 +1682,7 @@ public class Preferences extends BasePreferenceActivity implements SearchPrefere
             final PreferenceScreen nfcScreen = (PreferenceScreen) findPreference("xdrip_plus_nfc_settings");
             final PreferenceCategory otherCategory = (PreferenceCategory) findPreference("other_category");
             final PreferenceScreen calibrationAlertsScreen = (PreferenceScreen) findPreference("calibration_alerts_screen");
-            final PreferenceCategory alertsCategory = (PreferenceCategory) findPreference("alerts_category");
+            final PreferenceScreen alertsScreen = (PreferenceScreen) findPreference("whole_alerts_screen");
             final Preference disableAlertsStaleDataMinutes = findPreference("disable_alerts_stale_data_minutes");
             final PreferenceScreen calibrationSettingsScreen = (PreferenceScreen) findPreference("xdrip_plus_calibration_settings");
             final PreferenceScreen colorScreen = (PreferenceScreen) findPreference("xdrip_plus_color_settings");
@@ -1909,10 +1909,10 @@ public class Preferences extends BasePreferenceActivity implements SearchPrefere
                 collectionCategory.removePreference(shareKey);
                 collectionCategory.removePreference(scanShare);
                 otherCategory.removePreference(interpretRaw);
-                PreferenceGroups.add(alertsCategory, calibrationAlertsScreen);
+                PreferenceGroups.add(alertsScreen, calibrationAlertsScreen);
             } else {
                 otherCategory.removePreference(predictiveBG);
-                alertsCategory.removePreference(calibrationAlertsScreen);
+                alertsScreen.removePreference(calibrationAlertsScreen);
                 this.prefs.edit().putBoolean("calibration_notifications", false).apply();
             }
 
@@ -2580,13 +2580,13 @@ public class Preferences extends BasePreferenceActivity implements SearchPrefere
                         collectionCategory.removePreference(scanShare);
                         otherCategory.removePreference(interpretRaw);
                         PreferenceGroups.add(otherCategory, predictiveBG);
-                        PreferenceGroups.add(alertsCategory, calibrationAlertsScreen);
+                        PreferenceGroups.add(alertsScreen, calibrationAlertsScreen);
                     } else {
                         PreferenceGroups.add(collectionCategory, shareKey);
                         PreferenceGroups.add(collectionCategory, scanShare);
                         PreferenceGroups.add(otherCategory, interpretRaw);
                         otherCategory.removePreference(predictiveBG);
-                        alertsCategory.removePreference(calibrationAlertsScreen);
+                        alertsScreen.removePreference(calibrationAlertsScreen);
                         AllPrefsFragment.this.prefs.edit().putBoolean("calibration_notifications", false).apply();
                     }
 
