@@ -188,6 +188,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.UUID;
 
 import javax.inject.Inject;
 
@@ -205,6 +206,10 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
     private final static boolean d = false;
     private static final int MAX_INSULIN_PROFILES = 3;
     public final int maxInsulinProfiles = MultipleInsulins.isEnabled() ? MAX_INSULIN_PROFILES : 0;
+    // Voice and watch extras are only handled when the intent carries this token. xDrip's own senders add it
+    // with markInternal; it is created per process.
+    private static final String INTERNAL_TOKEN_EXTRA = "xdrip-internal-token";
+    private static final String INTERNAL_TOKEN = UUID.randomUUID().toString();
     public final static String START_SPEECH_RECOGNITION = "START_APP_SPEECH_RECOGNITION";
     public final static String START_TEXT_RECOGNITION = "START_APP_TEXT_RECOGNITION";
     public final static String CREATE_TREATMENT_NOTE = "CREATE_TREATMENT_NOTE";
@@ -958,19 +963,36 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
         staticRefreshBGCharts();
     }
 
+    /** Marks an intent to Home as sent from inside xDrip, so its voice and watch commands are accepted. */
+    public static Intent markInternal(final Intent intent) {
+        return intent.putExtra(INTERNAL_TOKEN_EXTRA, INTERNAL_TOKEN);
+    }
+
+    private static boolean isInternal(final Bundle bundle) {
+        return INTERNAL_TOKEN.equals(bundle.getString(INTERNAL_TOKEN_EXTRA));
+    }
+
     private void processIncomingBundle(Bundle bundle) {
         Log.d(TAG, "Processing incoming bundle");
         if (bundle != null) {
-            String receivedText = bundle.getString(WatchUpdaterService.WEARABLE_VOICE_PAYLOAD);
+            final boolean internal = isInternal(bundle);
+            if (!internal && (bundle.getString(WatchUpdaterService.WEARABLE_VOICE_PAYLOAD) != null
+                    || bundle.getString(WatchUpdaterService.WEARABLE_APPROVE_TREATMENT) != null
+                    || bundle.getString(WatchUpdaterService.WEARABLE_CANCEL_TREATMENT) != null)) {
+                if (JoH.ratelimit("home-unmarked-command", 60)) {
+                    UserError.Log.d(TAG, "Ignoring voice or watch extras without the internal token");
+                }
+            }
+            String receivedText = internal ? bundle.getString(WatchUpdaterService.WEARABLE_VOICE_PAYLOAD) : null;
             if (receivedText != null) {
                 voiceRecognitionText.setText(receivedText);
                 voiceRecognitionText.setVisibility(View.VISIBLE);
                 last_speech_time = JoH.ts();
                 naturalLanguageRecognition(receivedText);
             }
-            if (bundle.getString(WatchUpdaterService.WEARABLE_APPROVE_TREATMENT) != null || watchkeypad)
+            if (internal && (bundle.getString(WatchUpdaterService.WEARABLE_APPROVE_TREATMENT) != null || watchkeypad))
                 processAndApproveTreatment();
-            else if (bundle.getString(WatchUpdaterService.WEARABLE_CANCEL_TREATMENT) != null)
+            else if (internal && bundle.getString(WatchUpdaterService.WEARABLE_CANCEL_TREATMENT) != null)
                 cancelTreatment();
             else if (bundle.getString(Home.START_SPEECH_RECOGNITION) != null) promptSpeechInput();
             else if (bundle.getString(Home.START_TEXT_RECOGNITION) != null) promptTextInput_old();
@@ -1127,6 +1149,7 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
         intent.putExtra(extra, text);
         intent.putExtra(extra + "2", even_more);
         if (even_even_more.length() > 0) intent.putExtra(extra + "3", even_even_more);
+        markInternal(intent);
         Log.e("xxxxx", "calling startActivity");
         context.startActivity(intent);
     }
