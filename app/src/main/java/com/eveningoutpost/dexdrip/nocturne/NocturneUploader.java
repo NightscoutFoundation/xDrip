@@ -111,7 +111,7 @@ public class NocturneUploader {
                 .setBasePath(basePath)
                 // Cloudflare-fronted instances reject POSTs whose Origin looks cross-site
                 .addDefaultHeader("Origin", basePath)
-                // nocturne-java 0.3.5 registers "bearer" and "oauth2" schemes, but neither is given
+                // nocturne-java 0.4.0 registers "bearer" and "oauth2" schemes, but neither is given
                 // a token here, so both add nothing and ApiClient sends this default header as is.
                 .addDefaultHeader("Authorization", "Bearer " + accessToken);
         ready = true;
