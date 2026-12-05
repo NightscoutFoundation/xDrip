@@ -78,9 +78,9 @@ public class BgReading extends Model implements ShareUploadableBg {
     //TODO: Have these as adjustable settings!!
     public final static double BESTOFFSET = (60000 * 0); // Assume readings are about x minutes off from actual!
 
-    public static final int BG_READING_ERROR_VALUE = 38; // error marker
-    public static final int BG_READING_MINIMUM_VALUE = 39;
-    public static final int BG_READING_MAXIMUM_VALUE = 400;
+    public static final int BG_READING_ERROR_VALUE = -1; // error marker
+    public static final int BG_READING_MINIMUM_VALUE = 30; // The smallest value we show on screen
+    public static final int BG_READING_MAXIMUM_VALUE = 400; // The largest value we show on screen
 
     private static volatile long earliest_backfill = 0;
 
@@ -1217,7 +1217,7 @@ public class BgReading extends Model implements ShareUploadableBg {
 
         if (calculated_value == Double.NEGATIVE_INFINITY) {
             Log.d(TAG, "bgReadingInsertFromGluPro: converting negative infinity to LOW state");
-            calculated_value = 38; // map the value to LOW
+            calculated_value = BG_READING_MINIMUM_VALUE; // map to the smallest value we show on screen
         }
 
         if (Double.isInfinite(calculated_value) || Double.isNaN(calculated_value)) {
