@@ -10,6 +10,9 @@ public class Constants {
     public static final double MMOLL_TO_MGDL = 18.01559; //
     public static final double MGDL_TO_MMOLL = 1 / MMOLL_TO_MGDL;
 
+    // TODO use this in Preferences instead of 35 and 36 as well
+    public static final double UNIT_DEDUCTION_THRESHOLD = 29;
+
 
     public static final long SECOND_IN_MS = 1_000;
     public static final long MINUTE_IN_MS = 60_000;
