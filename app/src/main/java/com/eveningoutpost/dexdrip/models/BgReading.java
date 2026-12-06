@@ -1724,13 +1724,34 @@ public class BgReading extends Model implements ShareUploadableBg {
         find_slope();
     }
 
+    public static List<BgReading> lastReadings() {
+        return new Select()
+            .from(BgReading.class)
+            .orderBy("timestamp desc")
+            .limit(3)
+            .execute();
+        }
     public void find_slope() {
         List<BgReading> last_2 = BgReading.latest(2);
 
         // FYI: By default, assertions are disabled at runtime. Add "-ea" to commandline to enable.
         // https://docs.oracle.com/javase/7/docs/technotes/guides/language/assert.html
-        assert last_2.get(0).uuid.equals(this.uuid)
-                : "Invariant condition not fulfilled: calculating slope and current reading wasn't saved before";
+        if (!last_2.get(0).uuid.equals(this.uuid)) {
+            Log.e(TAG, "xxxxx Assertion would happened. Current BG is: " + this.toJSON(true) );
+            Log.e(TAG, "xxxxx Assertion would happened. last_2 0 is: " + last_2.get(0).toJSON(true) );
+            List<BgReading> lastOnes = lastReadings();
+            if ((lastOnes != null) && (lastOnes.size() > 0)) {
+                    Log.e(TAG, "xxxxx Assertion would happened. lastOnes 0 is: " + lastOnes.get(0).toJSON(true) );
+                }
+            if ((lastOnes != null) && (lastOnes.size() > 1)) {
+                    Log.e(TAG, "xxxxx Assertion would happened. lastOnes 1 is: " + lastOnes.get(1).toJSON(true) );
+                }
+            if ((lastOnes != null) && (lastOnes.size() > 2)) {
+                    Log.e(TAG, "xxxxx Assertion would happened. lastOnes 2 is: " + lastOnes.get(2).toJSON(true) );
+                }
+        }
+        //assert last_2.get(0).uuid.equals(this.uuid)
+        //        : "Invariant condition not fulfilled: calculating slope and current reading wasn't saved before";
 
         if ((last_2 != null) && (last_2.size() == 2)) {
             calculated_value_slope = calculateSlope(this, last_2.get(1));

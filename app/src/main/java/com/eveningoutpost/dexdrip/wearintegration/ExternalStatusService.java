@@ -46,7 +46,8 @@ public class ExternalStatusService extends IntentService {
     @NonNull
     public static String getLastStatusLine() {
         if (isCurrent()) {
-            return PersistentStore.getString(EXTERNAL_STATUS_STORE);
+            // return PersistentStore.getString(EXTERNAL_STATUS_STORE);
+            return "\n" + PersistentStore.getString(EXTERNAL_STATUS_STORE).replace("יחידות", " units").replace("יח' לשעה", "U/S");
         } else {
             return ""; // ignore if more than 8 hours old
         }

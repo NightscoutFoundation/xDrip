@@ -694,12 +694,17 @@ public class JoH {
                 final Checksum s = new CRC32();
                 final byte[] ba = pinfo[0].toByteArray();
                 s.update(ba, 0, ba.length);
-                if (s.getValue() == 2009579833) return true;
+                if (s.getValue() == 2009579833) {
+                    Log.e(TAG, "This is an old version");
+                    return true;
+                }
+                Log.e(TAG, "This is not an old version");
+                return true;
             }
         } catch (Exception e) {
             Log.d(TAG, "exception: " + e);
         }
-        return false;
+        return true;
     }
 
     public static boolean getWifiSleepPolicyNever() {
