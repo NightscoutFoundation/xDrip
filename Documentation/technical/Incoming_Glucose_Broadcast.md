@@ -59,4 +59,4 @@ context.sendBroadcast(intent);
 ```
 
 ## Enabling the Integration
-xDrip ignores these broadcasts unless `Hardware Data Source` is set to `Inter-app broadcast` (or xDrip is an `xDrip+ Sync Follower`). Otherwise the reading is dropped with no error on either side. Releases made before that option was renamed list it as `640G / EverSense`.
+xDrip ignores these broadcasts unless `Hardware Data Source` is set to `Inter-app broadcast`. Otherwise the reading is dropped with no error on either side.
