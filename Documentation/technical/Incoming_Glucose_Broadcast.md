@@ -36,7 +36,7 @@ Construct the JSON payload with the glucose sensor readings as follows:
     - `"sgv"`: The glucose value in mg/dL.
     - `"direction"`: The rate of change of the glucose value, represented by a string such as `"SingleUp"`. Refer to `BgReading.slopefromName()` for possible values.
 
-Send exactly one reading per broadcast. An array with more than one element is treated as a different payload and no glucose record is inserted.
+Send exactly one reading per broadcast. An array with more than one element is treated as a Libre OOP result, not as glucose readings, and nothing is inserted. A reading within about 4 minutes of one xDrip already has is dropped as a duplicate, so sending the same reading again is safe.
 
 Here is an example JSON payload with a single reading:
 ```java
@@ -58,5 +58,5 @@ After constructing the intent, use `sendBroadcast()` to send it:
 context.sendBroadcast(intent);
 ```
 
-## Testing the Integration
-For testing purposes, make sure you set xDrip `Hardware Data Source` to `Inter-app broadcast` to enable the receiver. Releases made before that option was renamed list it as `640G / EverSense`.
+## Enabling the Integration
+xDrip ignores these broadcasts unless `Hardware Data Source` is set to `Inter-app broadcast` (or xDrip is an `xDrip+ Sync Follower`). Otherwise the reading is dropped with no error on either side. Releases made before that option was renamed list it as `640G / EverSense`.
