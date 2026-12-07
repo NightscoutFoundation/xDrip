@@ -53,9 +53,17 @@ public class UpdateAvailable extends BaseAlert {
 
     @Override
     public boolean isMet() {
-        return PersistentStore.getBoolean(XDRIP_UPDATE_NOTIFICATION_PENDING, false)
-                && Pref.getBoolean(AUTO_UPDATE_PREFS_NAME, true)
-                && JoH.pratelimit(XDRIP_UPDATE_RATELIMIT, 86400 * 6); // only once per 6 days
+        // If there is no pending notification or check for update is not enabled, do not create a notification.
+        if (!PersistentStore.getBoolean(XDRIP_UPDATE_NOTIFICATION_PENDING, false)
+                || !Pref.getBoolean(AUTO_UPDATE_PREFS_NAME, true)) {
+            return false;
+        }
+        // Reset pending notification if version dates are unknown or already updated, and do not create a notification.
+        if (UpdateActivity.isUpdateValid()) {
+            PersistentStore.setBoolean(XDRIP_UPDATE_NOTIFICATION_PENDING, false);
+            return false;
+        }
+        return JoH.pratelimit(XDRIP_UPDATE_RATELIMIT, 86400 * 6); // only once per 6 days
     }
 
 }
