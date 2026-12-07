@@ -14,6 +14,7 @@ import static com.eveningoutpost.dexdrip.utilitymodels.Constants.HOUR_IN_MS;
 import static com.eveningoutpost.dexdrip.utilitymodels.Constants.MINUTE_IN_MS;
 import static com.eveningoutpost.dexdrip.utilitymodels.Constants.SECOND_IN_MS;
 import static com.eveningoutpost.dexdrip.utils.DexCollectionType.GluPro;
+import static com.eveningoutpost.dexdrip.utils.DexCollectionType.Li3;
 import static com.eveningoutpost.dexdrip.utils.DexCollectionType.LibreAlarm;
 import static com.eveningoutpost.dexdrip.utils.DexCollectionType.Medtrum;
 import static com.eveningoutpost.dexdrip.xdrip.gs;
@@ -41,7 +42,8 @@ import android.os.AsyncTask;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
-import android.preference.PreferenceManager;
+import androidx.annotation.VisibleForTesting;
+import androidx.preference.PreferenceManager;
 import android.provider.Settings;
 import android.speech.RecognizerIntent;
 import androidx.annotation.NonNull;
@@ -166,7 +168,6 @@ import com.github.amlcurran.showcaseview.targets.ViewTarget;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.internal.bind.DateTypeAdapter;
 import static com.eveningoutpost.dexdrip.utils.DexCollectionType.DexcomG5;
 
 import java.io.ByteArrayOutputStream;
@@ -723,6 +724,7 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
     private synchronized void processFingerStickCalibration(final double glucosenumber, final double timeoffset, boolean dontask) {
         JoH.clearCache();
         UserError.Log.uel(TAG, "Processing Finger stick Calibration with values: glucose: " + glucosenumber + " timeoffset: " + timeoffset + " full auto: " + dontask);
+        if (DexCollectionType.isNoCalibration()) return; // no calibration for this data source (at least, not yet)
         if (glucosenumber > 0) {
 
             if (timeoffset < 0) {
@@ -790,7 +792,8 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
             Log.d(TAG, "Creating blood test record from input data");
             BloodTest.createFromCal(glucosenumber, timeoffset, "Manual Entry");
             GcmActivity.syncBloodTests();
-            if (!Pref.getBooleanDefaultFalse("bluetooth_meter_for_calibrations_auto")) { // If automatic calibration is disabled
+            if (!Pref.getBooleanDefaultFalse("bluetooth_meter_for_calibrations_auto") // If automatic calibration is disabled
+                    && !DexCollectionType.isNoCalibration()) { // and the data source can be calibrated
                 if (calibration_type.equals("ask")) {
                     AlertDialog.Builder builder = new AlertDialog.Builder(this);
                     builder.setTitle(gs(R.string.use_bg_for_calibration));
@@ -1689,7 +1692,6 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
                 }
             Gson gson = new GsonBuilder()
                     .excludeFieldsWithoutExposeAnnotation()
-                    .registerTypeAdapter(Date.class, new DateTypeAdapter())
                     .serializeSpecialFloatingPointValues()
                     .create();
             WatchUpdaterService.sendTreatment(
@@ -2187,6 +2189,12 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
         return Home.is_follower;
     }
 
+    /** Forgets the cached follower flag, so the next {@link #get_follower()} reads the preference again. */
+    @VisibleForTesting
+    static void resetFollowerCacheForTests() {
+        is_follower_set = false;
+    }
+
     private static void setHasLibreblock() {
         has_libreblock =  LibreBlock.getLatestForTrend() != null;
         has_libreblock_set = true;
@@ -2486,7 +2494,7 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
             displayCurrentInfo();
             Inevitable.task("home-notifications-start", 5000, Notifications::start);
             // TODO add dexcollectiontype set handling for these
-        } else if (!alreadyDisplayedBgInfoCommon && (collector == LibreAlarm || collector == Medtrum || collector == GluPro)) {
+        } else if (!alreadyDisplayedBgInfoCommon && (collector == LibreAlarm || collector == Medtrum || collector == GluPro || collector == Li3)) {
             updateCurrentBgInfoCommon(collector, notificationText);
         }
         if (collector.equals(DexCollectionType.Disabled)) {
@@ -2731,7 +2739,7 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
         }
 
         // we can't use the Dex related code below so we handle things here
-        if (DexCollectionType.getDexCollectionType() == GluPro) {
+        if (DexCollectionType.getDexCollectionType() == GluPro || DexCollectionType.getDexCollectionType() == Li3) {
             displayCurrentInfo();
             return;
         }
@@ -2747,8 +2755,9 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
                 notificationText.setText(R.string.sensor_is_still_warming_up_please_wait);
                 showUncalibratedSlope();
             } else {
-                final int calculatedBgReadingsCount = BgReading.latest(3).size();
-                if ((calculatedBgReadingsCount > 2) || (Ob1G5CollectionService.onlyUsingNativeMode() && BgReading.latest(1).size() > 0)) {
+                final List<BgReading> latestReadings = BgReading.latest(3);
+                final int calculatedBgReadingsCount = (latestReadings == null) ? 0 : latestReadings.size();
+                if ((calculatedBgReadingsCount > 2) || (Ob1G5CollectionService.onlyUsingNativeMode() && calculatedBgReadingsCount > 0)) {
                     // TODO potential to calibrate off stale data here
                     final List<Calibration> calibrations = Calibration.latestValid(2);
                     if (((calibrations != null) && (calibrations.size() > 1)) || Ob1G5CollectionService.onlyUsingNativeMode()) {
