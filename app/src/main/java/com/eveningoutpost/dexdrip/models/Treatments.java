@@ -962,19 +962,17 @@ public class Treatments extends Model {
         final Iob response = new Iob();
 
         Pair<Double, Double> result;
-        if (MultipleInsulins.isEnabled() || !(InsulinManager.getBolusProfile() instanceof ExponentialInsulin)) {
+        if (MultipleInsulins.isEnabled()) {
             result = calculateIobActivityFromTreatmentAtTime(treatment, time, useBasal);
             response.iob = result.first;
             response.jActivity = result.second;
+        } else if (ExponentialInsulin.useExponentialModel()) {
+            result = calculateOrefIobActivityFromTreatmentAtTime(treatment, time);
+            response.iob = result.first;
+            response.jActivity = result.second;
         } else {
-            if (ExponentialInsulin.useExponentialModel()) {
-                result = calculateOrefIobActivityFromTreatmentAtTime(treatment, time);
-                response.iob = result.first;
-                response.jActivity = result.second;
-            } else {
-                result = calculateLegacyIobActivityFromTreatmentAtTime(treatment, time);
-                response.iob = result.first;
-            }
+            result = calculateLegacyIobActivityFromTreatmentAtTime(treatment, time);
+            response.iob = result.first;
         }
 
         return response;
