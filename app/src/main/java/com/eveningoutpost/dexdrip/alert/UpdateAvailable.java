@@ -59,7 +59,7 @@ public class UpdateAvailable extends BaseAlert {
             return false;
         }
         // Reset pending notification if version dates are unknown or already updated, and do not create a notification.
-        if (UpdateActivity.isUpdateValid()) {
+        if (!UpdateActivity.isUpdateValid()) {
             PersistentStore.setBoolean(XDRIP_UPDATE_NOTIFICATION_PENDING, false);
             return false;
         }
