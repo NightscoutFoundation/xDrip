@@ -26,7 +26,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Tests for finger-stick calibration of a Li3 sensor: the slope stays at 1, the intercept stays within
+ * Tests for finger-stick calibration of a Li3 sensor: the slope stays within {@link Li3Parameters#SLOPE_MIN} and
+ * {@link Li3Parameters#SLOPE_MAX}, the intercept stays within
  * {@link Li3Parameters#INTERCEPT_MIN} and {@link Li3Parameters#INTERCEPT_MAX}, and the paths that would store
  * anything else are refused.
  *
@@ -62,9 +63,9 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
 
     // ================================================ One finger-stick ===============================================
 
-    /** A finger-stick far above the sensor moves readings up by at most 20 mg/dL, with the slope at 1. */
+    /** A finger-stick far above the sensor moves readings up by at most 10 mg/dL, with the slope at 1. */
     @Test
-    public void create_li3FarAboveReading_interceptClampedTo20() {
+    public void create_li3FarAboveReading_interceptClampedTo10() {
         // :: Setup
         reading(100, 0);
 
@@ -75,7 +76,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         Calibration calibration = Calibration.lastValid();
         assertThat(calibration).isNotNull();
         assertThat(calibration.slope).isEqualTo(1.0);
-        assertThat(calibration.intercept).isEqualTo(Li3Parameters.INTERCEPT_MAX);
+        assertThat(calibration.intercept).isEqualTo(10.0);
     }
 
     /** A finger-stick far below the sensor moves readings down by at most 20 mg/dL, not the 40 Li2 allows. */
@@ -91,30 +92,68 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         Calibration calibration = Calibration.lastValid();
         assertThat(calibration).isNotNull();
         assertThat(calibration.slope).isEqualTo(1.0);
-        assertThat(calibration.intercept).isEqualTo(Li3Parameters.INTERCEPT_MIN);
+        assertThat(calibration.intercept).isEqualTo(-20.0);
     }
 
     // =============================================== Two finger-sticks ===============================================
 
     /**
-     * A second finger-stick on a young sensor keeps the slope at 1. The two points lie on a line of slope 0.9, which
-     * other collectors would store as it is.
+     * Two finger-sticks on a line of slope 0.9 give the lowest slope Li3 allows, 0.97, and the intercept stays within
+     * its limit. Other collectors would store the line as it is.
      */
     @Test
-    public void create_li3TwoCalibrations_slopeStaysOne() {
+    public void create_li3TwoCalibrationsSlopeBelowLimit_slopeHeldAtLimit() {
         // :: Setup
-        reading(100, 10);
-        Calibration.create(110, 600, context);
+        reading(100, 20);
+        Calibration.create(110, context);
         reading(90, 0);
 
         // :: Act
         Calibration.create(101, context);
 
         // :: Verify
+        List<Calibration> calibrations = Calibration.allForSensor();
+        assertThat(calibrations).hasSize(2);
         Calibration calibration = Calibration.lastValid();
         assertThat(calibration.bg).isEqualTo(101.0);
-        assertThat(calibration.slope).isEqualTo(1.0);
-        assertThat(calibration.intercept).isWithin(0.01).of(11);
+        assertThat(calibration.slope).isEqualTo(0.97);
+        assertThat(calibration.intercept).isEqualTo(10.0);
+    }
+
+    /** Two finger-sticks on a line of slope 1.04 keep that slope: it is within the Li3 limits. */
+    @Test
+    public void create_li3TwoCalibrationsSlopeWithinLimits_slopeKept() {
+        // :: Setup
+        reading(100, 20);
+        Calibration.create(104, context);
+        reading(200, 0);
+
+        // :: Act
+        Calibration.create(208, context);
+
+        // :: Verify
+        assertThat(Calibration.allForSensor()).hasSize(2);
+        Calibration calibration = Calibration.lastValid();
+        assertThat(calibration.slope).isWithin(0.001).of(1.04);
+        assertThat(calibration.intercept).isWithin(0.1).of(0);
+    }
+
+    /** Two finger-sticks on a line of slope 1.2 give the highest slope Li3 allows, 1.05. */
+    @Test
+    public void create_li3TwoCalibrationsSlopeAboveLimit_slopeHeldAtLimit() {
+        // :: Setup
+        reading(100, 20);
+        Calibration.create(100, context);
+        reading(200, 0);
+
+        // :: Act
+        Calibration.create(220, context);
+
+        // :: Verify
+        assertThat(Calibration.allForSensor()).hasSize(2);
+        Calibration calibration = Calibration.lastValid();
+        assertThat(calibration.slope).isEqualTo(1.05);
+        assertThat(calibration.intercept).isEqualTo(10.0);
     }
 
     /** A second finger-stick does not rewrite readings stored before the setting was on; they have no raw value. */
@@ -327,26 +366,53 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         calibrated();
 
         // :: Act
-        String message = Calibration.overwriteLastValid(false, "35");
+        String message = Calibration.overwriteLastValid(false, "15");
 
         // :: Verify
-        assertThat(message).contains("-20");
-        assertThat(message).contains("20");
+        assertThat(message).isEqualTo("Li3 calibration allows an intercept from -20 to 10");
         assertThat(Calibration.lastValid().intercept).isWithin(0.01).of(10);
     }
 
-    /** A slope other than 1 is refused for Li3, and the calibration is unchanged. */
+    /** A slope above the Li3 limit is refused with the limits named, and the calibration is unchanged. */
     @Test
-    public void overwrite_li3SlopeNotOne_refused() {
+    public void overwrite_li3SlopeAbove_refused() {
         // :: Setup
         calibrated();
 
         // :: Act
-        String message = Calibration.overwriteLastValid(true, "1.5");
+        String message = Calibration.overwriteLastValid(true, "1.06");
 
         // :: Verify
-        assertThat(message).isEqualTo("Li3 calibration keeps the slope at 1");
+        assertThat(message).isEqualTo("Li3 calibration allows a slope from 0.97 to 1.05");
         assertThat(Calibration.lastValid().slope).isEqualTo(1.0);
+    }
+
+    /** A slope below the Li3 limit is refused, and the calibration is unchanged. */
+    @Test
+    public void overwrite_li3SlopeBelow_refused() {
+        // :: Setup
+        calibrated();
+
+        // :: Act
+        String message = Calibration.overwriteLastValid(true, "0.96");
+
+        // :: Verify
+        assertThat(message).isNotNull();
+        assertThat(Calibration.lastValid().slope).isEqualTo(1.0);
+    }
+
+    /** A slope within the Li3 limits is saved. */
+    @Test
+    public void overwrite_li3SlopeWithin_saved() {
+        // :: Setup
+        calibrated();
+
+        // :: Act
+        String message = Calibration.overwriteLastValid(true, "1.03");
+
+        // :: Verify
+        assertThat(message).isNull();
+        assertThat(Calibration.lastValid().slope).isEqualTo(1.03);
     }
 
     /** An intercept inside the Li3 limits is saved. */

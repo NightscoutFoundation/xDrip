@@ -152,18 +152,18 @@ class Li2AppParameters extends SlopeParameters {
 
 /**
  * Slope and intercept limits for calibrating a Li3 sensor with finger-sticks. The sensor already reports mg/dL, so a
- * calibration may only shift it: the slope stays at 1 and the intercept within a narrow band. The Li2 app limits
- * (slope 1, intercept -40 to +20) were the starting point; Li3 is kept narrower. These are a first choice, meant to be
- * easy to change.
+ * calibration may only adjust it a little: the slope stays near 1 and the intercept within a narrow band. One
+ * finger-stick keeps the slope at 1; more can move it within the limits. The limits come from review and are
+ * meant to be easy to change.
  *
  * @author Asbjørn Aarrestad - 2026-12-08
  */
 class Li3Parameters extends SlopeParameters {
 
-    static final double SLOPE_MIN = 1.0;
-    static final double SLOPE_MAX = 1.0;
+    static final double SLOPE_MIN = 0.97;
+    static final double SLOPE_MAX = 1.05;
     static final double INTERCEPT_MIN = -20;
-    static final double INTERCEPT_MAX = 20;
+    static final double INTERCEPT_MAX = 10;
 
     Li3Parameters() {
         LOW_SLOPE_1 = SLOPE_MIN;
@@ -172,7 +172,7 @@ class Li3Parameters extends SlopeParameters {
         HIGH_SLOPE_2 = SLOPE_MAX;
         DEFAULT_LOW_SLOPE_LOW = SLOPE_MIN;
         DEFAULT_LOW_SLOPE_HIGH = SLOPE_MIN;
-        DEFAULT_SLOPE = 1; // an int in SlopeParameters; equals SLOPE_MIN
+        DEFAULT_SLOPE = 1; // an int in SlopeParameters; within the limits
         DEFAULT_HIGH_SLOPE_HIGH = SLOPE_MAX;
         DEFAULT_HIGH_SLOPE_LOW = SLOPE_MAX;
     }
@@ -185,6 +185,11 @@ class Li3Parameters extends SlopeParameters {
     /** True when a typed slope is within the limits; not a number is not. */
     static boolean acceptsSlope(double slope) {
         return slope >= SLOPE_MIN && slope <= SLOPE_MAX;
+    }
+
+    /** The slope held within the limits; not a number gives 1. */
+    static double restrictSlope(double slope) {
+        return Double.isNaN(slope) ? 1 : Math.min(Math.max(slope, SLOPE_MIN), SLOPE_MAX);
     }
 
     /** True when a typed intercept is within the limits; not a number is not. */
@@ -826,6 +831,11 @@ public class Calibration extends Model {
                 calibration.intercept = sParams.restrictIntercept(((n * p) - (m * q)) / d);
                 calibration.slope = ((l * q) - (m * p)) / d;
                 Log.d(TAG, "Calibration slope debug: slope:" + calibration.slope + " q:" + q + " m:" + m + " p:" + p + " d:" + d);
+                if (sParams instanceof Li3Parameters && !Li3Parameters.acceptsSlope(calibration.slope)) {
+                    // Held at the nearest limit; the handlers below would pick a steeper slope for a low one
+                    calibration.slope = Li3Parameters.restrictSlope(calibration.slope);
+                    calibration.intercept = sParams.restrictIntercept(calibration.bg - (calibration.estimate_raw_at_time_of_calibration * calibration.slope));
+                }
                 if ((calibrations.size() == 2 && calibration.slope < sParams.getLowSlope1()) || (calibration.slope < sParams.getLowSlope2())) { // I have not seen a case where a value below 7.5 proved to be accurate but we should keep an eye on this
                     Log.d(TAG, "calibration.slope 1 : " + calibration.slope);
                     calibration.slope = calibration.slopeOOBHandler(0);
@@ -845,11 +855,6 @@ public class Calibration extends Model {
                     }
                     calibration.intercept = sParams.restrictIntercept(calibration.bg - (calibration.estimate_raw_at_time_of_calibration * calibration.slope));
                     CalibrationRequest.createOffset(calibration.bg, 25);
-                }
-                if (sParams instanceof Li3Parameters && calibration.slope != Li3Parameters.SLOPE_MIN) {
-                    // The slope handlers above can still pick a slope other than 1 on a young sensor
-                    calibration.slope = Li3Parameters.SLOPE_MIN;
-                    calibration.intercept = sParams.restrictIntercept(calibration.bg - calibration.estimate_raw_at_time_of_calibration);
                 }
                 Log.d(TAG, "Calculated Calibration Slope: " + calibration.slope);
                 Log.d(TAG, "Calculated Calibration intercept: " + calibration.intercept);
@@ -1080,7 +1085,8 @@ public class Calibration extends Model {
         if (Li3Store.isCollector()) {
             value = JoH.tolerantParseDouble(text, Double.NaN);
             if (slope && !Li3Parameters.acceptsSlope(value)) {
-                return xdrip.gs(R.string.li3_slope_refused, JoH.qs(Li3Parameters.SLOPE_MIN, 0));
+                return xdrip.gs(R.string.li3_slope_refused,
+                        JoH.qs0(Li3Parameters.SLOPE_MIN, 2), JoH.qs0(Li3Parameters.SLOPE_MAX, 2));
             }
             if (!slope && !new Li3Parameters().acceptsIntercept(value)) {
                 return xdrip.gs(R.string.li3_intercept_refused,
