@@ -617,6 +617,7 @@ public class Calibration extends Model {
     private static Calibration create(double bg, long timeoffset, Context context, boolean note_only, long estimatedInterstitialLagSeconds, boolean typedByUser) {
         if (!typedByUser && !note_only && !acceptsFingerStickFromOtherSources()) {
             Log.uel(TAG, "Calibration not used: Li3 is only calibrated from Add Calibration");
+            JoH.static_toast_long(xdrip.gs(R.string.li3_calibrate_from_add_calibration));
             return null;
         }
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);

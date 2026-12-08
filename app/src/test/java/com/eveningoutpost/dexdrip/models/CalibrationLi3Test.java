@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 
 import androidx.preference.PreferenceManager;
 
+import com.eveningoutpost.dexdrip.R;
 import com.eveningoutpost.dexdrip.RobolectricTestWithConfig;
 import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
@@ -18,6 +19,8 @@ import com.eveningoutpost.dexdrip.xdrip;
 import org.junit.After;
 import org.junit.Test;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowToast;
 
 import java.util.List;
 import java.util.UUID;
@@ -178,6 +181,24 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         // :: Verify
         assertThat(calibration).isNull();
         assertThat(Calibration.last()).isNull();
+    }
+
+    /**
+     * A finger-stick sent from a follower, Tasker or a reminder is refused on a Li3 phone, and the user is told why
+     * instead of the calibration disappearing without a word.
+     */
+    @Test
+    public void create_li3FromOtherSource_tellsUser() {
+        // :: Setup
+        reading(100, 0);
+
+        // :: Act
+        Calibration.create(110, 0, context, false, 0);
+        ShadowLooper.idleMainLooper();
+
+        // :: Verify
+        assertThat(ShadowToast.getTextOfLatestToast())
+                .isEqualTo(context.getString(R.string.li3_calibrate_from_add_calibration));
     }
 
     /** A finger-stick from another source is still accepted by another collector. */
