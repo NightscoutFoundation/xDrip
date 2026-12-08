@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 
 import androidx.preference.PreferenceManager;
 
+import com.activeandroid.query.Select;
 import com.eveningoutpost.dexdrip.R;
 import com.eveningoutpost.dexdrip.RobolectricTestWithConfig;
 import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
@@ -120,6 +121,42 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(calibration.intercept).isEqualTo(10.0);
     }
 
+    /** A slope held at a limit asks for another finger-stick 25 mg/dL above this one, as other collectors do. */
+    @Test
+    public void create_li3TwoCalibrationsSlopeHeld_asksForAnother() {
+        // :: Setup
+        reading(100, 20);
+        Calibration.create(100, context);
+        reading(200, 0);
+
+        // :: Act
+        Calibration.create(220, context);
+
+        // :: Verify
+        List<CalibrationRequest> requests = new Select().from(CalibrationRequest.class).execute();
+        assertThat(requests.stream().map(request -> request.requestIfAbove).toArray()).asList().contains(245.0);
+    }
+
+    /** Three finger-sticks whose slope is held at a limit mark the calibration as possibly bad, as other collectors do. */
+    @Test
+    public void create_li3ThreeCalibrationsSlopeHeld_possiblyBad() {
+        // :: Setup
+        reading(100, 40);
+        Calibration.create(100, context);
+        reading(150, 20);
+        Calibration.create(140, context);
+        reading(200, 0);
+
+        // :: Act
+        Calibration.create(180, context);
+
+        // :: Verify
+        assertThat(Calibration.allForSensor()).hasSize(3);
+        Calibration calibration = Calibration.last();
+        assertThat(calibration.slope).isEqualTo(0.97);
+        assertThat(calibration.possible_bad).isTrue();
+    }
+
     /** Two finger-sticks on a line of slope 1.04 keep that slope: it is within the Li3 limits. */
     @Test
     public void create_li3TwoCalibrationsSlopeWithinLimits_slopeKept() {
@@ -136,6 +173,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         Calibration calibration = Calibration.lastValid();
         assertThat(calibration.slope).isWithin(0.001).of(1.04);
         assertThat(calibration.intercept).isWithin(0.1).of(0);
+        assertThat(new Select().from(CalibrationRequest.class).execute()).isEmpty();
     }
 
     /** Two finger-sticks on a line of slope 1.2 give the highest slope Li3 allows, 1.05. */
@@ -397,7 +435,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         String message = Calibration.overwriteLastValid(true, "0.96");
 
         // :: Verify
-        assertThat(message).isNotNull();
+        assertThat(message).isEqualTo("Li3 calibration allows a slope from 0.97 to 1.05");
         assertThat(Calibration.lastValid().slope).isEqualTo(1.0);
     }
 
@@ -442,6 +480,28 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         // :: Verify
         assertThat(message).isNotNull();
         assertThat(Calibration.lastValid().intercept).isWithin(0.01).of(10);
+    }
+
+    /**
+     * A calibration recalculated for a Li3 sensor keeps the Li3 limits with the setting turned off afterwards, as the
+     * overwrite does. Here the raw value is moved so far that the fitted line is flat.
+     */
+    @Test
+    public void rawValueOverride_li3SettingOff_stillLimited() {
+        // :: Setup
+        reading(100, 20);
+        Calibration.create(100, context);
+        reading(100, 0);
+        Calibration.create(100, context);
+        Pref.setBoolean(Li3Store.PREF_CALIBRATION, false);
+
+        // :: Act
+        Calibration.last().rawValueOverride(60, context);
+
+        // :: Verify
+        Calibration calibration = Calibration.last();
+        assertThat(calibration.slope).isEqualTo(0.97);
+        assertThat(calibration.intercept).isEqualTo(10.0);
     }
 
     /** Text that is not a number is refused for Li3, without an exception. */

@@ -834,7 +834,11 @@ public class Calibration extends Model {
                 if (sParams instanceof Li3Parameters && !Li3Parameters.acceptsSlope(calibration.slope)) {
                     // Held at the nearest limit; the handlers below would pick a steeper slope for a low one
                     calibration.slope = Li3Parameters.restrictSlope(calibration.slope);
+                    if (calibrations.size() > 2) {
+                        calibration.possible_bad = true;
+                    }
                     calibration.intercept = sParams.restrictIntercept(calibration.bg - (calibration.estimate_raw_at_time_of_calibration * calibration.slope));
+                    CalibrationRequest.createOffset(calibration.bg, 25);
                 }
                 if ((calibrations.size() == 2 && calibration.slope < sParams.getLowSlope1()) || (calibration.slope < sParams.getLowSlope2())) { // I have not seen a case where a value below 7.5 proved to be accurate but we should keep an eye on this
                     Log.d(TAG, "calibration.slope 1 : " + calibration.slope);
@@ -903,7 +907,7 @@ public class Calibration extends Model {
     @NonNull
     private static SlopeParameters getSlopeParameters() {
 
-        if (Li3Store.usesCalibration()) {
+        if (Li3Store.isCollector()) { // also with the setting off, as for the engineering-mode overwrite
             return new Li3Parameters();
         }
 
