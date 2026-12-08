@@ -12,6 +12,7 @@ import com.eveningoutpost.dexdrip.models.Sensor;
 import com.eveningoutpost.dexdrip.models.UserError;
 import com.eveningoutpost.dexdrip.utilitymodels.PersistentStore;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
+import com.eveningoutpost.dexdrip.utils.DexCollectionType;
 import com.eveningoutpost.dexdrip.utils.UniqueId;
 import com.eveningoutpost.dexdrip.xdrip;
 
@@ -34,6 +35,7 @@ public final class Li3Store {
     public static final String PREF_ACCOUNT_ID = "li3_account_id";
     public static final String PREF_FOLD = "li3_fold";
     public static final String PREF_SMOOTHING = "li3_smoothing";
+    public static final String PREF_CALIBRATION = "li3_calibration";
 
     private static final String STATE_KEY = "li3-sensor-state";
     private static final String RECORD_SERIAL_KEY = "li3-record-serial";
@@ -42,6 +44,16 @@ public final class Li3Store {
     private static final long DEFAULT_WEAR_MS = Lifecycle.DEFAULT_WEAR_MINUTES * MINUTE_IN_MS;
 
     private Li3Store() {
+    }
+
+    /** True when Li3 is the selected collector. */
+    public static boolean isCollector() {
+        return DexCollectionType.getDexCollectionType() == DexCollectionType.Li3;
+    }
+
+    /** True when Li3 is the selected collector and the user allows finger-stick calibration. */
+    public static boolean usesCalibration() {
+        return isCollector() && Pref.getBooleanDefaultFalse(PREF_CALIBRATION);
     }
 
     public static String accountId() {

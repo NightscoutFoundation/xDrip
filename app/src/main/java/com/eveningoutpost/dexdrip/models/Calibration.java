@@ -16,6 +16,7 @@ import com.activeandroid.query.Select;
 import com.eveningoutpost.dexdrip.GcmActivity;
 import com.eveningoutpost.dexdrip.Home;
 import com.eveningoutpost.dexdrip.R;
+import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
 import com.eveningoutpost.dexdrip.importedlibraries.dexcom.records.CalRecord;
 import com.eveningoutpost.dexdrip.importedlibraries.dexcom.records.CalSubrecord;
 import com.eveningoutpost.dexdrip.models.UserError.Log;
@@ -147,6 +148,40 @@ class Li2AppParameters extends SlopeParameters {
     public double restrictIntercept(double intercept) {
         return Math.min(Math.max(intercept, -40), 20);
     }
+}
+
+/**
+ * Slope and intercept limits for calibrating a Li3 sensor with finger-sticks. The sensor already reports mg/dL, so a
+ * calibration may only shift it: the slope stays at 1 and the intercept within a narrow band. The Li2 app limits
+ * (slope 1, intercept -40 to +20) were the starting point; Li3 is kept narrower. These are a first choice, meant to be
+ * easy to change.
+ *
+ * @author Asbjørn Aarrestad - 2026-12-08
+ */
+class Li3Parameters extends SlopeParameters {
+
+    static final double SLOPE_MIN = 1.0;
+    static final double SLOPE_MAX = 1.0;
+    static final double INTERCEPT_MIN = -20;
+    static final double INTERCEPT_MAX = 20;
+
+    Li3Parameters() {
+        LOW_SLOPE_1 = SLOPE_MIN;
+        LOW_SLOPE_2 = SLOPE_MIN;
+        HIGH_SLOPE_1 = SLOPE_MAX;
+        HIGH_SLOPE_2 = SLOPE_MAX;
+        DEFAULT_LOW_SLOPE_LOW = SLOPE_MIN;
+        DEFAULT_LOW_SLOPE_HIGH = SLOPE_MIN;
+        DEFAULT_SLOPE = 1; // an int in SlopeParameters; equals SLOPE_MIN
+        DEFAULT_HIGH_SLOPE_HIGH = SLOPE_MAX;
+        DEFAULT_HIGH_SLOPE_LOW = SLOPE_MAX;
+    }
+
+    @Override
+    public double restrictIntercept(double intercept) {
+        return Math.min(Math.max(intercept, INTERCEPT_MIN), INTERCEPT_MAX);
+    }
+
 }
 
 class TestParameters extends SlopeParameters {
@@ -282,6 +317,11 @@ public class Calibration extends Model {
     //  After which, its tests in CalibrationTest can be removed as well.
     public static void initialCalibration(double bg1, double bg2, Context context) {
         if (refuseCalibration()) return;
+        if (Li3Store.isCollector()) {
+            // Li3 starts calibrated; this path would delete the calibrations it already has
+            Log.e(TAG, "Two-point initial calibration is not used for Li3");
+            return;
+        }
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         String unit = prefs.getString("units", "mgdl");
         if (unit.compareTo("mgdl") != 0) {
@@ -588,6 +628,11 @@ public class Calibration extends Model {
                 // get closest bg reading we can find with a cut off at 15 minutes max time
                 bgReading = BgReading.getForPreciseTimestamp(new Date().getTime() - ((timeoffset - estimatedInterstitialLagSeconds) * 1000 ), (15 * 60 * 1000));
             }
+            if (bgReading != null && !note_only && isLi3ReadingWithoutRaw(bgReading)) {
+                // Stored before calibration was on: calibrating against it would read as a huge offset
+                JoH.static_toast_long(xdrip.gs(R.string.li3_calibration_wait_for_reading));
+                return null;
+            }
             if (bgReading != null) {
                 if (SensorSanity.isRawValueSane(bgReading.raw_data, DexCollectionType.getDexCollectionType(), true)) {
                     calibration.sensor = sensor;
@@ -775,6 +820,11 @@ public class Calibration extends Model {
                     calibration.intercept = sParams.restrictIntercept(calibration.bg - (calibration.estimate_raw_at_time_of_calibration * calibration.slope));
                     CalibrationRequest.createOffset(calibration.bg, 25);
                 }
+                if (sParams instanceof Li3Parameters && calibration.slope != Li3Parameters.SLOPE_MIN) {
+                    // The slope handlers above can still pick a slope other than 1 on a young sensor
+                    calibration.slope = Li3Parameters.SLOPE_MIN;
+                    calibration.intercept = sParams.restrictIntercept(calibration.bg - calibration.estimate_raw_at_time_of_calibration);
+                }
                 Log.d(TAG, "Calculated Calibration Slope: " + calibration.slope);
                 Log.d(TAG, "Calculated Calibration intercept: " + calibration.intercept);
 
@@ -821,6 +871,10 @@ public class Calibration extends Model {
 
     @NonNull
     private static SlopeParameters getSlopeParameters() {
+
+        if (Li3Store.usesCalibration()) {
+            return new Li3Parameters();
+        }
 
         if (CollectionServiceStarter.isLibre2App((Context)null)) {
             return new Li2AppParameters();
@@ -927,7 +981,9 @@ public class Calibration extends Model {
                 final Calibration latestCalibration = Calibration.lastValid();
                 int i = 0;
                 for (BgReading bgReading : bgReadings) {
-                    if (bgReading.calibration != null) {
+                    if (isLi3ReadingWithoutRaw(bgReading)) {
+                        Log.d(TAG, "History Rewrite: Ignoring Li3 reading without raw value from: " + JoH.dateTimeText(bgReading.timestamp));
+                    } else if (bgReading.calibration != null) {
                         final double oldYValue = bgReading.calculated_value;
                         final double newYvalue = (bgReading.age_adjusted_raw_value * latestCalibration.slope) + latestCalibration.intercept;
                         final double new_calculated_value = ((newYvalue * (denom - i)) + (oldYValue * (i))) / denom;
@@ -953,6 +1009,10 @@ public class Calibration extends Model {
             try {
                 final Calibration latestCalibration = Calibration.lastValid();
                 for (BgReading bgReading : bgReadings) {
+                    if (isLi3ReadingWithoutRaw(bgReading)) {
+                        Log.d(TAG, "History Rewrite: Ignoring Li3 reading without raw value from: " + JoH.dateTimeText(bgReading.timestamp));
+                        continue;
+                    }
                     final double newYvalue = (bgReading.age_adjusted_raw_value * latestCalibration.slope) + latestCalibration.intercept;
                     if (bgReading.filtered_calculated_value == bgReading.calculated_value) {
                         bgReading.filtered_calculated_value = newYvalue;
@@ -975,6 +1035,11 @@ public class Calibration extends Model {
         } catch (NullPointerException e) {
             Log.wtf(TAG, "Got null pointer exception in adjustRecentBgReadings");
         }
+    }
+
+    /** A Li3 reading stored before calibration was on carries no raw value; calibration must not use or rewrite it. */
+    private static boolean isLi3ReadingWithoutRaw(final BgReading bgReading) {
+        return Li3Store.isCollector() && bgReading.raw_data == BgReading.SPECIAL_RAW_NOT_AVAILABLE;
     }
 
     public void rawValueOverride(double rawValue, Context context) {

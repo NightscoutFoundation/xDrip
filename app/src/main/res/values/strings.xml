@@ -2222,6 +2222,9 @@
     <string name="li3_fold_summary">The app the account uses</string>
     <string name="li3_smoothing_title">Smooth Li3 readings</string>
     <string name="li3_smoothing_summary">Average recent readings to make them smoother</string>
+    <string name="li3_calibration_title">Allow calibration</string>
+    <string name="li3_calibration_summary">Correct readings with finger-sticks, within a small limit either way.</string>
+    <string name="li3_calibration_wait_for_reading">Wait for the next reading, then calibrate</string>
     <string name="sensor_cannot_be_calibrated">This sensor cannot be calibrated.</string>
     <string name="notification_listener_permission_explanation">Permission is needed to receive data from other applications. xDrip does not do anything beyond this scope. Please enable xDrip on the next screen</string>
 </resources>

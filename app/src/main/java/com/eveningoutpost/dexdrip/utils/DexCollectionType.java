@@ -2,6 +2,7 @@ package com.eveningoutpost.dexdrip.utils;
 
 import com.eveningoutpost.dexdrip.cgm.glupro.GluProService;
 import com.eveningoutpost.dexdrip.cgm.li3.Li3Service;
+import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
 import com.eveningoutpost.dexdrip.services.DexCollectionService;
 import com.eveningoutpost.dexdrip.services.DexShareCollectionService;
 import com.eveningoutpost.dexdrip.services.DoNothingService;
@@ -103,7 +104,7 @@ public enum DexCollectionType {
         Collections.addAll(isPassive, NSEmulator, NSFollow, SHFollow, WebFollow, LibreReceiver, UiBased, CLFollow, AidexReceiver);
         Collections.addAll(canNotStartStopOrCal, NSFollow, SHFollow, WebFollow, UiBased, CLFollow, Disabled); // Collectors that cannot start/stop sensor or submit calibration
         Collections.addAll(alwaysNativeCal, Follower, GluPro); // always allow calibration entry
-        Collections.addAll(noCalibration, Li3); // no calibration for this data source (at least, not yet)
+        Collections.addAll(noCalibration, Li3); // no calibration for this data source, unless Li3 calibration is allowed
         Collections.addAll(usesBattery, BluetoothWixel, DexbridgeWixel, WifiBlueToothWixel, WifiDexBridgeWixel, Follower, LimiTTer, LibreAlarm, LimiTTerWifi, LibreWifi); // the wifi uploader battery is separate
         Collections.addAll(usesDexcomRaw, BluetoothWixel, DexbridgeWixel, WifiWixel, WifiBlueToothWixel, DexcomG5, WifiDexBridgeWixel, Mock);
         Collections.addAll(usesTransmitterBattery, WifiWixel, BluetoothWixel, DexbridgeWixel, WifiBlueToothWixel, WifiDexBridgeWixel); // G4 transmitter battery
@@ -149,7 +150,8 @@ public enum DexCollectionType {
     }
 
     public static boolean isNoCalibration() {
-        return noCalibration.contains(getDexCollectionType());
+        final DexCollectionType type = getDexCollectionType();
+        return noCalibration.contains(type) && !(type == Li3 && Li3Store.usesCalibration());
     }
 
     public static boolean hasBtWixel() {

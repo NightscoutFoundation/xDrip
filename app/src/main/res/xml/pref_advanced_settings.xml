@@ -1628,6 +1628,12 @@
                         android:key="li3_smoothing"
                         android:summary="@string/li3_smoothing_summary"
                         android:title="@string/li3_smoothing_title" />
+
+                    <CheckBoxPreference
+                        android:defaultValue="false"
+                        android:key="li3_calibration"
+                        android:summary="@string/li3_calibration_summary"
+                        android:title="@string/li3_calibration_title" />
                 </PreferenceScreen>
 
                 <CheckBoxPreference

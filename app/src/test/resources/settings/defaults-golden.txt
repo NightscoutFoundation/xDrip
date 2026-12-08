@@ -232,6 +232,7 @@ lefun_option_shake_snoozes=Boolean:true
 lefun_send_alarms=Boolean:true
 lefun_send_readings=Boolean:true
 li3_account_id=String:
+li3_calibration=Boolean:false
 li3_fold=String:LI3_APP
 li3_smoothing=Boolean:false
 libre2_enable_bluetooth_streaming=String:enable_streaming_ask
