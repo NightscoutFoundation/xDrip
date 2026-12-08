@@ -182,6 +182,15 @@ class Li3Parameters extends SlopeParameters {
         return Math.min(Math.max(intercept, INTERCEPT_MIN), INTERCEPT_MAX);
     }
 
+    /** True when a typed slope is within the limits; not a number is not. */
+    static boolean acceptsSlope(double slope) {
+        return slope >= SLOPE_MIN && slope <= SLOPE_MAX;
+    }
+
+    /** True when a typed intercept is within the limits; not a number is not. */
+    boolean acceptsIntercept(double intercept) {
+        return restrictIntercept(intercept) == intercept;
+    }
 }
 
 class TestParameters extends SlopeParameters {
@@ -1035,6 +1044,42 @@ public class Calibration extends Model {
         } catch (NullPointerException e) {
             Log.wtf(TAG, "Got null pointer exception in adjustRecentBgReadings");
         }
+    }
+
+    /**
+     * Overwrites the slope or intercept of the latest valid calibration, as typed in engineering mode. For a Li3 sensor
+     * the value must be a number within the Li3 limits, whatever the calibration setting; other collectors are
+     * unchanged.
+     *
+     * @param slope true for the slope, false for the intercept
+     * @return null when saved, else the message for the user
+     */
+    public static String overwriteLastValid(final boolean slope, final String text) {
+        final Calibration calibration = lastValid();
+        if (calibration == null) {
+            return xdrip.gs(R.string.no_calibration_to_change);
+        }
+        final double value;
+        if (Li3Store.isCollector()) {
+            value = JoH.tolerantParseDouble(text, Double.NaN);
+            if (slope && !Li3Parameters.acceptsSlope(value)) {
+                return xdrip.gs(R.string.li3_slope_refused, JoH.qs(Li3Parameters.SLOPE_MIN, 0));
+            }
+            if (!slope && !new Li3Parameters().acceptsIntercept(value)) {
+                return xdrip.gs(R.string.li3_intercept_refused,
+                        JoH.qs(Li3Parameters.INTERCEPT_MIN, 0), JoH.qs(Li3Parameters.INTERCEPT_MAX, 0));
+            }
+        } else {
+            value = JoH.tolerantParseDouble(text);
+        }
+        if (slope) {
+            calibration.slope = value;
+        } else {
+            calibration.intercept = value;
+        }
+        calibration.save();
+        CalibrationSendQueue.addToQueue(calibration, xdrip.getAppContext());
+        return null;
     }
 
     /** A Li3 reading stored before calibration was on carries no raw value; calibration must not use or rewrite it. */

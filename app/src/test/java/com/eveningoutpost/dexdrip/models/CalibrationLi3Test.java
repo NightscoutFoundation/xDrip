@@ -197,6 +197,98 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(calibrations).hasSize(2);
     }
 
+    // ============================================ Engineering-mode overwrite ==========================================
+
+    /** An intercept outside the Li3 limits is refused with the limits named, and the calibration is unchanged. */
+    @Test
+    public void overwrite_li3InterceptOutside_refusedUnchanged() {
+        // :: Setup
+        calibrated();
+
+        // :: Act
+        String message = Calibration.overwriteLastValid(false, "35");
+
+        // :: Verify
+        assertThat(message).contains("-20");
+        assertThat(message).contains("20");
+        assertThat(Calibration.lastValid().intercept).isWithin(0.01).of(10);
+    }
+
+    /** A slope other than 1 is refused for Li3, and the calibration is unchanged. */
+    @Test
+    public void overwrite_li3SlopeNotOne_refused() {
+        // :: Setup
+        calibrated();
+
+        // :: Act
+        String message = Calibration.overwriteLastValid(true, "1.5");
+
+        // :: Verify
+        assertThat(message).isEqualTo("Li3 calibration keeps the slope at 1");
+        assertThat(Calibration.lastValid().slope).isEqualTo(1.0);
+    }
+
+    /** An intercept inside the Li3 limits is saved. */
+    @Test
+    public void overwrite_li3WithinLimits_saved() {
+        // :: Setup
+        calibrated();
+
+        // :: Act
+        String message = Calibration.overwriteLastValid(false, "-12");
+
+        // :: Verify
+        assertThat(message).isNull();
+        assertThat(Calibration.lastValid().intercept).isEqualTo(-12.0);
+    }
+
+    /** The limits hold for a Li3 sensor even with calibration turned off afterwards. */
+    @Test
+    public void overwrite_li3SettingOff_stillLimited() {
+        // :: Setup
+        calibrated();
+        Pref.setBoolean(Li3Store.PREF_CALIBRATION, false);
+
+        // :: Act
+        String message = Calibration.overwriteLastValid(false, "35");
+
+        // :: Verify
+        assertThat(message).isNotNull();
+        assertThat(Calibration.lastValid().intercept).isWithin(0.01).of(10);
+    }
+
+    /** Text that is not a number is refused for Li3, without an exception. */
+    @Test
+    public void overwrite_li3NotANumber_refused() {
+        // :: Setup
+        calibrated();
+
+        // :: Act
+        String minus = Calibration.overwriteLastValid(false, "-");
+        String point = Calibration.overwriteLastValid(true, ".");
+
+        // :: Verify
+        assertThat(minus).isNotNull();
+        assertThat(point).isNotNull();
+        assertThat(Calibration.lastValid().intercept).isWithin(0.01).of(10);
+        assertThat(Calibration.lastValid().slope).isEqualTo(1.0);
+    }
+
+    /** Another collector keeps the overwrite as it was: any intercept is saved. */
+    @Test
+    public void overwrite_dexcomOutside_savedAsBefore() {
+        // :: Setup
+        calibrated();
+        DexCollectionType.setDexCollectionType(DexCollectionType.DexcomG5);
+
+        // :: Act
+        String message = Calibration.overwriteLastValid(false, "35");
+
+        // :: Verify
+        assertThat(message).isNull();
+        assertThat(Calibration.lastValid().intercept).isEqualTo(35.0);
+    }
+
     // ================================================================================================================
 
     /** One finger-stick 10 mg/dL above the sensor: slope 1, intercept 10. */
