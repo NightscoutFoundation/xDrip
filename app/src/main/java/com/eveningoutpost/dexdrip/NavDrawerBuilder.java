@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import androidx.preference.PreferenceManager;
 
+import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
 import com.eveningoutpost.dexdrip.g5model.FirmwareCapability;
 import com.eveningoutpost.dexdrip.models.BgReading;
 import com.eveningoutpost.dexdrip.models.Calibration;
@@ -53,7 +54,8 @@ public class NavDrawerBuilder {
         this.nav_drawer_options.add(context.getString(R.string.home_screen));
         this.nav_drawer_intents.add(new Intent(context, Home.class));
 
-        if ((is_active_sensor) && (last_two_calibrations != null) && (last_two_calibrations.size() > 0)) {
+        if ((is_active_sensor) && (last_two_calibrations != null) && (last_two_calibrations.size() > 0)
+                && !DexCollectionType.isNoCalibration()) { // e.g. Li3 with calibration off: stored calibrations are not used
             this.nav_drawer_options.add(context.getString(R.string.calibration_graph));
             this.nav_drawer_intents.add(new Intent(context, CalibrationGraph.class));
         }
@@ -91,7 +93,10 @@ public class NavDrawerBuilder {
                                 this.nav_drawer_intents.add(new Intent(context, Home.class));
                             }
                         } else { // If there haven't been two initial calibrations
-                            if (BgReading.isDataSuitableForDoubleCalibration() || Ob1G5CollectionService.isG5WantingInitialCalibration()) {
+                            if (Li3Store.isCollector()) { // Li3 starts calibrated: one finger-stick, never the two-point start
+                                this.nav_drawer_options.add(context.getString(R.string.add_calibration));
+                                this.nav_drawer_intents.add(new Intent(context, AddCalibration.class));
+                            } else if (BgReading.isDataSuitableForDoubleCalibration() || Ob1G5CollectionService.isG5WantingInitialCalibration()) {
                                 if ((FirmwareCapability.isTransmitterRawIncapable(getTransmitterID()) && last_two_bgReadings.size() > 1) || FirmwareCapability.isDeviceAltOrAlt2OrAlt3(getTransmitterID()) ) { //A Firefly G6 after third reading or a G7
                                     this.nav_drawer_options.add(context.getString(R.string.add_calibration));
                                     this.nav_drawer_intents.add(new Intent(context, AddCalibration.class));
