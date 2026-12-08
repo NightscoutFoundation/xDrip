@@ -591,9 +591,9 @@ public class Calibration extends Model {
         return bg;
     }
 
-    // without timeoffset
+    // without timeoffset: a finger-stick the user typed in
     public static Calibration create(double bg, Context context) {
-        return create(bg, 0, context);
+        return create(bg, 0, context, false, 0, true);
 
     }
 
@@ -601,8 +601,24 @@ public class Calibration extends Model {
         return create(bg, timeoffset, context, false, 0);
     }
 
+    /**
+     * Whether a finger-stick from another source (a synced blood test, a treatment, another app) may calibrate. Li3
+     * is only calibrated from a finger-stick typed into «Add Calibration».
+     */
+    public static boolean acceptsFingerStickFromOtherSources() {
+        return !Li3Store.isCollector();
+    }
+
     // regular calibration
     public static Calibration create(double bg, long timeoffset, Context context, boolean note_only, long estimatedInterstitialLagSeconds) {
+        return create(bg, timeoffset, context, note_only, estimatedInterstitialLagSeconds, false);
+    }
+
+    private static Calibration create(double bg, long timeoffset, Context context, boolean note_only, long estimatedInterstitialLagSeconds, boolean typedByUser) {
+        if (!typedByUser && !note_only && !acceptsFingerStickFromOtherSources()) {
+            Log.uel(TAG, "Calibration not used: Li3 is only calibrated from Add Calibration");
+            return null;
+        }
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         final String unit = prefs.getString("units", "mgdl");
         final boolean adjustPast = prefs.getBoolean("rewrite_history", false);

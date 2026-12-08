@@ -5,6 +5,7 @@ import static com.eveningoutpost.dexdrip.utilitymodels.Constants.MINUTE_IN_MS;
 import static com.google.common.truth.Truth.assertThat;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 
 import androidx.preference.PreferenceManager;
 
@@ -162,6 +163,52 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(Calibration.last()).isNull();
     }
 
+    /**
+     * A finger-stick from another source (a synced blood test, a treatment, another app) does not calibrate Li3:
+     * only one typed into «Add Calibration» does.
+     */
+    @Test
+    public void create_li3FromOtherSource_refused() {
+        // :: Setup
+        reading(100, 0);
+
+        // :: Act
+        Calibration calibration = Calibration.create(110, 0, context, false, 0);
+
+        // :: Verify
+        assertThat(calibration).isNull();
+        assertThat(Calibration.last()).isNull();
+    }
+
+    /** A finger-stick from another source is still accepted by another collector. */
+    @Test
+    public void create_dexcomFromOtherSource_accepted() {
+        // :: Setup
+        DexCollectionType.setDexCollectionType(DexCollectionType.DexcomG5);
+        reading(100, 0);
+
+        // :: Act
+        Calibration calibration = Calibration.create(110, 0, context, false, 0);
+
+        // :: Verify
+        assertThat(calibration).isNotNull();
+    }
+
+    /** The sources check answers false only for Li3, so Home does not ask to calibrate with a synced finger-stick. */
+    @Test
+    public void acceptsFingerStickFromOtherSources_li3False_otherTrue() {
+        // :: Setup
+        boolean li3 = Calibration.acceptsFingerStickFromOtherSources();
+        DexCollectionType.setDexCollectionType(DexCollectionType.DexcomG5);
+
+        // :: Act
+        boolean dexcom = Calibration.acceptsFingerStickFromOtherSources();
+
+        // :: Verify
+        assertThat(li3).isFalse();
+        assertThat(dexcom).isTrue();
+    }
+
     /** The two-finger-stick start is refused for Li3: it would delete the calibration the user already made. */
     @Test
     public void initialCalibration_li3_refusedKeepsCalibration() {
@@ -195,6 +242,59 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         // :: Verify
         List<Calibration> calibrations = Calibration.getCalibrationsForSensor(Sensor.currentSensor(), 3);
         assertThat(calibrations).hasSize(2);
+    }
+
+    // ================================================== Start fresh ==================================================
+
+    /** Turning the setting off and on again starts fresh: the earlier finger-stick is not used again. */
+    @Test
+    public void toggle_li3OffAndOn_startsFresh() {
+        // :: Setup
+        calibrated();
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        prefs.registerOnSharedPreferenceChangeListener(Li3Store.prefListener);
+
+        // :: Act
+        prefs.edit().putBoolean(Li3Store.PREF_CALIBRATION, false).commit();
+        prefs.edit().putBoolean(Li3Store.PREF_CALIBRATION, true).commit();
+
+        // :: Verify
+        prefs.unregisterOnSharedPreferenceChangeListener(Li3Store.prefListener);
+        assertThat(Calibration.lastValid()).isNull();
+    }
+
+    /** Another Li3 setting leaves the calibration alone. */
+    @Test
+    public void toggle_li3OtherSetting_keepsCalibration() {
+        // :: Setup
+        calibrated();
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        prefs.registerOnSharedPreferenceChangeListener(Li3Store.prefListener);
+
+        // :: Act
+        prefs.edit().putBoolean(Li3Store.PREF_SMOOTHING, true).commit();
+
+        // :: Verify
+        prefs.unregisterOnSharedPreferenceChangeListener(Li3Store.prefListener);
+        prefs.edit().remove(Li3Store.PREF_SMOOTHING).commit();
+        assertThat(Calibration.lastValid()).isNotNull();
+    }
+
+    /** With another collector selected, the Li3 setting does not touch that collector's calibrations. */
+    @Test
+    public void toggle_otherCollector_keepsCalibration() {
+        // :: Setup
+        calibrated();
+        DexCollectionType.setDexCollectionType(DexCollectionType.DexcomG5);
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
+        prefs.registerOnSharedPreferenceChangeListener(Li3Store.prefListener);
+
+        // :: Act
+        prefs.edit().putBoolean(Li3Store.PREF_CALIBRATION, false).commit();
+
+        // :: Verify
+        prefs.unregisterOnSharedPreferenceChangeListener(Li3Store.prefListener);
+        assertThat(Calibration.lastValid()).isNotNull();
     }
 
     // ============================================ Engineering-mode overwrite ==========================================
