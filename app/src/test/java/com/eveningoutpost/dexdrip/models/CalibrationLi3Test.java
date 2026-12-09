@@ -9,11 +9,13 @@ import android.content.SharedPreferences;
 
 import androidx.preference.PreferenceManager;
 
+import com.activeandroid.query.Delete;
 import com.activeandroid.query.Select;
 import com.eveningoutpost.dexdrip.R;
 import com.eveningoutpost.dexdrip.RobolectricTestWithConfig;
 import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
+import com.eveningoutpost.dexdrip.utilitymodels.UploaderQueue;
 import com.eveningoutpost.dexdrip.utils.DexCollectionType;
 import com.eveningoutpost.dexdrip.xdrip;
 
@@ -37,6 +39,7 @@ import java.util.UUID;
 public class CalibrationLi3Test extends RobolectricTestWithConfig {
 
     private static final String REWRITE_HISTORY = "rewrite_history";
+    private static final String UPLOAD_PREF = "cloud_storage_api_enable";
 
     private Context context;
     private long now;
@@ -58,103 +61,359 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
     public void tearDown() {
         Pref.removeItem(Li3Store.PREF_CALIBRATION);
         Pref.removeItem(DexCollectionType.DEX_COLLECTION_METHOD);
+        Pref.removeItem(UPLOAD_PREF);
+        Calibration.takeRefusalMessage();
         PreferenceManager.getDefaultSharedPreferences(context).edit().remove(REWRITE_HISTORY).commit();
         clearStoredData();
     }
 
     // ================================================ One finger-stick ===============================================
 
-    /** A finger-stick far above the sensor moves readings up by at most 10 mg/dL, with the slope at 1. */
+    /** A finger-stick 10 mg/dL above the sensor is used, with the slope at 1: that is the upper limit. */
     @Test
-    public void create_li3FarAboveReading_interceptClampedTo10() {
+    public void create_li3TenAboveReading_accepted() {
+        // :: Setup
+        reading(100, 0);
+
+        // :: Act
+        Calibration result = Calibration.create(110, context);
+
+        // :: Verify
+        assertThat(result).isNotNull();
+        Calibration calibration = Calibration.lastValid();
+        assertThat(calibration.slope).isEqualTo(1.0);
+        assertThat(calibration.intercept).isEqualTo(10.0);
+    }
+
+    /** A finger-stick 20 mg/dL below the sensor is used: that is the lower limit. */
+    @Test
+    public void create_li3TwentyBelowReading_accepted() {
+        // :: Setup
+        reading(100, 0);
+
+        // :: Act
+        Calibration.create(80, context);
+
+        // :: Verify
+        Calibration calibration = Calibration.lastValid();
+        assertThat(calibration).isNotNull();
+        assertThat(calibration.intercept).isEqualTo(-20.0);
+    }
+
+    /** A finger-stick far above the sensor is not used, and the reading keeps the sensor's value. */
+    @Test
+    public void create_li3FarAboveReading_refused() {
+        // :: Setup
+        BgReading saved = reading(100, 0);
+
+        // :: Act
+        Calibration result = Calibration.create(160, context);
+
+        // :: Verify
+        assertThat(result).isNull();
+        assertThat(Calibration.lastValid()).isNull();
+        BgReading stored = BgReading.byid(saved.getId());
+        assertThat(stored).isNotNull();
+        assertThat(stored.calibration_flag).isFalse();
+        assertThat(stored.calculated_value).isEqualTo(100.0);
+    }
+
+    /** A finger-stick far below the sensor is not used. */
+    @Test
+    public void create_li3FarBelowReading_refused() {
+        // :: Setup
+        reading(100, 0);
+
+        // :: Act
+        Calibration result = Calibration.create(40, context);
+
+        // :: Verify
+        assertThat(result).isNull();
+        assertThat(Calibration.lastValid()).isNull();
+    }
+
+    /** A refused finger-stick leaves a message for the screen it was typed on, once. */
+    @Test
+    public void create_li3Refused_leavesMessageOnce() {
+        // :: Setup
+        reading(100, 0);
+        Calibration.create(160, context);
+
+        // :: Act
+        String first = Calibration.takeRefusalMessage();
+        String second = Calibration.takeRefusalMessage();
+
+        // :: Verify
+        assertThat(first).isEqualTo(context.getString(R.string.li3_calibration_refused));
+        assertThat(second).isNull();
+    }
+
+    /** An accepted finger-stick leaves no message. */
+    @Test
+    public void create_li3Accepted_noMessage() {
+        // :: Setup
+        reading(100, 0);
+
+        // :: Act
+        Calibration.create(110, context);
+
+        // :: Verify
+        assertThat(Calibration.takeRefusalMessage()).isNull();
+    }
+
+    /** A refused finger-stick shows no toast: the screen it was typed on shows a dialog instead. */
+    @Test
+    public void create_li3Refused_noToast() {
         // :: Setup
         reading(100, 0);
 
         // :: Act
         Calibration.create(160, context);
+        ShadowLooper.idleMainLooper();
 
         // :: Verify
-        Calibration calibration = Calibration.lastValid();
-        assertThat(calibration).isNotNull();
-        assertThat(calibration.slope).isEqualTo(1.0);
-        assertThat(calibration.intercept).isEqualTo(10.0);
-    }
-
-    /** A finger-stick far below the sensor moves readings down by at most 20 mg/dL, not the 40 Li2 allows. */
-    @Test
-    public void create_li3FarBelowReading_interceptClampedToMinus20() {
-        // :: Setup
-        reading(100, 0);
-
-        // :: Act
-        Calibration.create(40, context);
-
-        // :: Verify
-        Calibration calibration = Calibration.lastValid();
-        assertThat(calibration).isNotNull();
-        assertThat(calibration.slope).isEqualTo(1.0);
-        assertThat(calibration.intercept).isEqualTo(-20.0);
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(0);
     }
 
     // =============================================== Two finger-sticks ===============================================
 
     /**
-     * Two finger-sticks on a line of slope 0.9 give the lowest slope Li3 allows, 0.97, and the intercept stays within
-     * its limit. Other collectors would store the line as it is.
+     * A second finger-stick on a line of slope 0.9 is used with slope 1 and its own offset: a meter that is a little
+     * off would otherwise give a slope outside the limits.
      */
     @Test
-    public void create_li3TwoCalibrationsSlopeBelowLimit_slopeHeldAtLimit() {
+    public void create_li3TwoCalibrationsSlopeBelowLimit_slopeOne() {
         // :: Setup
         reading(100, 20);
         Calibration.create(110, context);
-        reading(90, 0);
+        reading(200, 0);
 
         // :: Act
-        Calibration.create(101, context);
+        Calibration result = Calibration.create(200, context);
 
         // :: Verify
-        List<Calibration> calibrations = Calibration.allForSensor();
-        assertThat(calibrations).hasSize(2);
+        assertThat(result).isNotNull();
         Calibration calibration = Calibration.lastValid();
-        assertThat(calibration.bg).isEqualTo(101.0);
-        assertThat(calibration.slope).isEqualTo(0.97);
-        assertThat(calibration.intercept).isEqualTo(10.0);
+        assertThat(calibration.slope).isEqualTo(1.0);
+        assertThat(calibration.intercept).isEqualTo(0.0);
+        assertThat(Calibration.takeRefusalMessage()).isNull();
     }
 
-    /** A slope held at a limit asks for another finger-stick 25 mg/dL above this one, as other collectors do. */
+    /** Two accurate finger-sticks 25 mg/dL apart, 5 mg/dL below the sensor, are used with slope 1. */
     @Test
-    public void create_li3TwoCalibrationsSlopeHeld_asksForAnother() {
+    public void create_li3TwoCalibrationsAccurateMeter_slopeOne() {
+        // :: Setup
+        reading(100, 20);
+        Calibration.create(100, context);
+        reading(125, 0);
+
+        // :: Act
+        Calibration result = Calibration.create(120, context);
+
+        // :: Verify
+        assertThat(result).isNotNull();
+        Calibration calibration = Calibration.lastValid();
+        assertThat(calibration.slope).isEqualTo(1.0);
+        assertThat(calibration.intercept).isEqualTo(-5.0);
+    }
+
+    /**
+     * A second finger-stick on a line of slope 1.2 is not used: with slope 1 its offset of 20 is outside the limits, and
+     * the user is told why.
+     */
+    @Test
+    public void create_li3TwoCalibrationsSlopeAboveLimit_refused() {
         // :: Setup
         reading(100, 20);
         Calibration.create(100, context);
         reading(200, 0);
 
         // :: Act
-        Calibration.create(220, context);
+        Calibration result = Calibration.create(220, context);
+
+        // :: Verify
+        assertThat(result).isNull();
+        assertThat(Calibration.lastValid().bg).isEqualTo(100.0);
+        assertThat(Calibration.takeRefusalMessage()).isEqualTo(context.getString(R.string.li3_calibration_refused));
+    }
+
+    /** A second finger-stick with a slope of 0.98 but an intercept of 12 is not used: the intercept is outside. */
+    @Test
+    public void create_li3TwoCalibrationsInterceptAboveLimit_refused() {
+        // :: Setup
+        reading(100, 20);
+        Calibration.create(110, context);
+        reading(200, 0);
+
+        // :: Act
+        Calibration result = Calibration.create(208, context);
+
+        // :: Verify
+        assertThat(result).isNull();
+        assertThat(Calibration.lastValid().bg).isEqualTo(110.0);
+    }
+
+    /** A refused finger-stick keeps the finger-stick request that was already there. */
+    @Test
+    public void create_li3Refused_keepsCalibrationRequest() {
+        // :: Setup
+        reading(100, 0);
+        CalibrationRequest.clearAll();
+        CalibrationRequest.createRange(60, 140);
+
+        // :: Act
+        Calibration.create(160, context);
 
         // :: Verify
         List<CalibrationRequest> requests = new Select().from(CalibrationRequest.class).execute();
-        assertThat(requests.stream().map(request -> request.requestIfAbove).toArray()).asList().contains(245.0);
+        assertThat(requests).hasSize(1);
+        assertThat(requests.get(0).requestIfAbove).isEqualTo(60.0);
+        assertThat(requests.get(0).requestIfBelow).isEqualTo(140.0);
     }
 
-    /** Three finger-sticks whose slope is held at a limit mark the calibration as possibly bad, as other collectors do. */
+    /** A refused finger-stick sends nothing on: Nightscout, followers and the watch keep the reading as it was. */
     @Test
-    public void create_li3ThreeCalibrationsSlopeHeld_possiblyBad() {
+    public void create_li3Refused_queuesNoUpdate() {
+        // :: Setup
+        Pref.setBoolean(UPLOAD_PREF, true);
+        BgReading saved = reading(100, 0);
+
+        // :: Act
+        Calibration.create(160, context);
+
+        // :: Verify
+        assertThat(updatesQueuedFor(saved)).isEmpty();
+    }
+
+    /** An accepted finger-stick sends the calibrated reading on. */
+    @Test
+    public void create_li3Accepted_queuesUpdate() {
+        // :: Setup
+        Pref.setBoolean(UPLOAD_PREF, true);
+        BgReading saved = reading(100, 0);
+
+        // :: Act
+        Calibration.create(105, context);
+
+        // :: Verify
+        assertThat(updatesQueuedFor(saved)).isNotEmpty();
+    }
+
+    /** A refused third finger-stick keeps the two before it, and asks for no new finger-stick. */
+    @Test
+    public void create_li3ThirdCalibrationOutside_refusedKeepsTwo() {
         // :: Setup
         reading(100, 40);
         Calibration.create(100, context);
         reading(150, 20);
-        Calibration.create(140, context);
+        Calibration.create(151, context);
         reading(200, 0);
+        CalibrationRequest.clearAll();
 
         // :: Act
-        Calibration.create(180, context);
+        Calibration result = Calibration.create(170, context);
 
         // :: Verify
-        assertThat(Calibration.allForSensor()).hasSize(3);
-        Calibration calibration = Calibration.last();
-        assertThat(calibration.slope).isEqualTo(0.97);
-        assertThat(calibration.possible_bad).isTrue();
+        assertThat(result).isNull();
+        assertThat(Calibration.latestValid(3)).hasSize(2);
+        assertThat(new Select().from(CalibrationRequest.class).execute()).isEmpty();
+    }
+
+    /** Two finger-sticks against the same raw value draw no line: the slope stays at 1, as for one finger-stick. */
+    @Test
+    public void create_li3TwoCalibrationsSameRaw_slopeOne() {
+        // :: Setup
+        reading(100, 0);
+        Calibration.create(105, context);
+
+        // :: Act
+        Calibration result = Calibration.create(105, context);
+
+        // :: Verify
+        assertThat(result).isNotNull();
+        assertThat(Calibration.latestValid(3)).hasSize(2);
+        Calibration calibration = Calibration.lastValid();
+        assertThat(calibration.slope).isEqualTo(1.0);
+        assertThat(calibration.intercept).isEqualTo(5.0);
+    }
+
+    /**
+     * Two finger-sticks against the same raw value, with readings stored before them, still draw no line: rounding in
+     * the fit must not turn that into a slope outside the limits.
+     */
+    @Test
+    public void create_li3TwoCalibrationsSameRawAfterReadings_slopeOne() {
+        // :: Setup
+        reading(100, 10);
+        reading(100, 5);
+        reading(100, 0);
+        Calibration.create(105, context);
+
+        // :: Act
+        Calibration result = Calibration.create(105, context);
+
+        // :: Verify
+        assertThat(result).isNotNull();
+        assertThat(Calibration.latestValid(3)).hasSize(2);
+        Calibration calibration = Calibration.lastValid();
+        assertThat(calibration.slope).isEqualTo(1.0);
+        assertThat(calibration.intercept).isEqualTo(5.0);
+    }
+
+    /**
+     * Two finger-sticks against sensor values less than 20 mg/dL apart cannot show a slope: it stays at 1, with the
+     * offset of the newest, as for one finger-stick.
+     */
+    @Test
+    public void create_li3TwoCalibrationsCloseTogether_slopeOne() {
+        // :: Setup
+        reading(100, 5);
+        Calibration.create(110, context);
+        reading(115, 0);
+
+        // :: Act
+        Calibration result = Calibration.create(120, context);
+
+        // :: Verify
+        assertThat(result).isNotNull();
+        assertThat(Calibration.latestValid(3)).hasSize(2);
+        Calibration calibration = Calibration.lastValid();
+        assertThat(calibration.slope).isEqualTo(1.0);
+        assertThat(calibration.intercept).isEqualTo(5.0);
+    }
+
+    /** Sensor values 19 mg/dL apart are still too close together: the slope stays at 1 with the newest offset. */
+    @Test
+    public void create_li3TwoCalibrationsSpread19_slopeOne() {
+        // :: Setup
+        reading(100, 5);
+        Calibration.create(105, context);
+        reading(119, 0);
+
+        // :: Act
+        Calibration.create(125, context);
+
+        // :: Verify
+        Calibration calibration = Calibration.lastValid();
+        assertThat(calibration.slope).isEqualTo(1.0);
+        assertThat(calibration.intercept).isEqualTo(6.0);
+    }
+
+    /** Sensor values 20 mg/dL apart are far enough apart: the line through both finger-sticks is used. */
+    @Test
+    public void create_li3TwoCalibrationsSpread20_slopeFitted() {
+        // :: Setup
+        reading(100, 5);
+        Calibration.create(105, context);
+        reading(120, 0);
+
+        // :: Act
+        Calibration.create(125.5, context);
+
+        // :: Verify
+        Calibration calibration = Calibration.lastValid();
+        assertThat(calibration.slope).isWithin(0.001).of(1.025);
+        assertThat(calibration.intercept).isWithin(0.1).of(2.5);
     }
 
     /** Two finger-sticks on a line of slope 1.04 keep that slope: it is within the Li3 limits. */
@@ -174,24 +433,6 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(calibration.slope).isWithin(0.001).of(1.04);
         assertThat(calibration.intercept).isWithin(0.1).of(0);
         assertThat(new Select().from(CalibrationRequest.class).execute()).isEmpty();
-    }
-
-    /** Two finger-sticks on a line of slope 1.2 give the highest slope Li3 allows, 1.05. */
-    @Test
-    public void create_li3TwoCalibrationsSlopeAboveLimit_slopeHeldAtLimit() {
-        // :: Setup
-        reading(100, 20);
-        Calibration.create(100, context);
-        reading(200, 0);
-
-        // :: Act
-        Calibration.create(220, context);
-
-        // :: Verify
-        assertThat(Calibration.allForSensor()).hasSize(2);
-        Calibration calibration = Calibration.lastValid();
-        assertThat(calibration.slope).isEqualTo(1.05);
-        assertThat(calibration.intercept).isEqualTo(10.0);
     }
 
     /** A second finger-stick does not rewrite readings stored before the setting was on; they have no raw value. */
@@ -223,10 +464,12 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
 
         // :: Act
         Calibration.create(110, context);
+        ShadowLooper.idleMainLooper();
 
         // :: Verify
         assertThat(Calibration.last()).isNull();
         assertThat(Calibration.lastValid()).isNull();
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(0);
     }
 
     /** With the setting off, a Li3 sensor is not calibrated. */
@@ -261,11 +504,11 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
     }
 
     /**
-     * A finger-stick sent from a follower, Tasker or a reminder is refused on a Li3 phone, and the user is told why
-     * instead of the calibration disappearing without a word.
+     * A finger-stick sent from a follower, Tasker or a reminder is refused on a Li3 phone without a toast, as for any
+     * sensor that is not calibrated.
      */
     @Test
-    public void create_li3FromOtherSource_tellsUser() {
+    public void create_li3FromOtherSource_noToast() {
         // :: Setup
         reading(100, 0);
 
@@ -274,8 +517,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         ShadowLooper.idleMainLooper();
 
         // :: Verify
-        assertThat(ShadowToast.getTextOfLatestToast())
-                .isEqualTo(context.getString(R.string.li3_calibrate_from_add_calibration));
+        assertThat(ShadowToast.shownToastCount()).isEqualTo(0);
     }
 
     /** A finger-stick from another source is still accepted by another collector. */
@@ -290,6 +532,26 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
 
         // :: Verify
         assertThat(calibration).isNotNull();
+    }
+
+    /**
+     * Another collector keeps its own handling of a slope out of range: a steep two-point line is pulled in to its
+     * default rather than refused.
+     */
+    @Test
+    public void create_dexcomTwoCalibrationsSteep_slopePulledIn() {
+        // :: Setup
+        DexCollectionType.setDexCollectionType(DexCollectionType.DexcomG5);
+        reading(100, 20);
+        Calibration.create(100, context);
+        reading(200, 0);
+
+        // :: Act
+        Calibration result = Calibration.create(300, context);
+
+        // :: Verify
+        assertThat(result).isNotNull();
+        assertThat(Calibration.lastValid().slope).isEqualTo(1.4);
     }
 
     /** The sources check answers false only for Li3, so Home does not ask to calibrate with a synced finger-stick. */
@@ -484,10 +746,10 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
 
     /**
      * A calibration recalculated for a Li3 sensor keeps the Li3 limits with the setting turned off afterwards, as the
-     * overwrite does. Here the raw value is moved so far that the fitted line is flat.
+     * overwrite does. Here the raw value is moved so far that the fitted line is flat, so the slope stays at 1.
      */
     @Test
-    public void rawValueOverride_li3SettingOff_stillLimited() {
+    public void rawValueOverride_li3SettingOffSlopeOutside_slopeOne() {
         // :: Setup
         reading(100, 20);
         Calibration.create(100, context);
@@ -500,8 +762,30 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
 
         // :: Verify
         Calibration calibration = Calibration.last();
-        assertThat(calibration.slope).isEqualTo(0.97);
-        assertThat(calibration.intercept).isEqualTo(10.0);
+        assertThat(calibration.slope).isEqualTo(1.0);
+        assertThat(calibration.intercept).isEqualTo(0.0);
+    }
+
+    /**
+     * A new raw value that gives a slope within the limits but an intercept outside them is not used: the calibration
+     * stays as it was accepted.
+     */
+    @Test
+    public void rawValueOverride_li3InterceptOutside_keptAsAccepted() {
+        // :: Setup
+        reading(300, 20);
+        Calibration.create(290, context);
+        reading(380, 0);
+        Calibration second = Calibration.create(370, context);
+
+        // :: Act
+        second.rawValueOverride(376.56, context);
+
+        // :: Verify
+        Calibration calibration = Calibration.byid(second.getId());
+        assertThat(calibration.slope).isEqualTo(1.0);
+        assertThat(calibration.intercept).isWithin(0.01).of(-10.0);
+        assertThat(calibration.estimate_raw_at_time_of_calibration).isWithin(0.6).of(380.0);
     }
 
     /** Text that is not a number is refused for Li3, without an exception. */
@@ -545,6 +829,13 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
     }
 
     /** Stores a reading that carries the sensor's value as its raw value, as Li3 does with the setting on. */
+    private List<UploaderQueue> updatesQueuedFor(BgReading reading) {
+        return new Select().from(UploaderQueue.class)
+                .where("action = ?", "update")
+                .where("reference_uuid = ?", reading.uuid)
+                .execute();
+    }
+
     private BgReading reading(double value, int minutesAgo) {
         BgReading reading = BgReading.bgReadingInsertFromGluPro(value, now - minutesAgo * MINUTE_IN_MS, "Li3");
         reading.raw_data = value;
@@ -558,5 +849,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         Calibration.deleteAll();
         BgReading.deleteALL();
         Sensor.deleteAll();
+        CalibrationRequest.clearAll();
+        new Delete().from(UploaderQueue.class).execute();
     }
 }

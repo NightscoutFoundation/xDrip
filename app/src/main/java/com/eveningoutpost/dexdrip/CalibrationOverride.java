@@ -56,6 +56,8 @@ public class CalibrationOverride extends ActivityWithMenu {
                             final double calValue = JoH.tolerantParseDouble(string_value);
 
                             final Calibration last_calibration = Calibration.lastValid();
+                            final double last_sensor_confidence = last_calibration == null ? 0 : last_calibration.sensor_confidence;
+                            final double last_slope_confidence = last_calibration == null ? 0 : last_calibration.slope_confidence;
                             if (last_calibration == null) {
                                 Log.wtf(TAG, "Last valid calibration is null when trying to cancel it in override!");
                             } else {
@@ -74,6 +76,15 @@ public class CalibrationOverride extends ActivityWithMenu {
                                 NativeCalibrationPipe.addCalibration((int)calibration.bg, calibration.timestamp);
                                 //startWatchUpdaterService(v.getContext(), WatchUpdaterService.ACTION_SYNC_CALIBRATION, TAG);
 
+                            } else if (AddCalibration.showRefusal(CalibrationOverride.this)) {
+                                // Not used: keep the calibration it would have replaced
+                                if (last_calibration != null) {
+                                    last_calibration.sensor_confidence = last_sensor_confidence;
+                                    last_calibration.slope_confidence = last_slope_confidence;
+                                    last_calibration.save();
+                                    CalibrationSendQueue.addToQueue(last_calibration, getApplicationContext());
+                                }
+                                return; // the dialog closes the screen
                             } else {
                                 Log.e(TAG, "Calibration creation resulted in null");
                                 JoH.static_toast_long("Could not create calibration!");

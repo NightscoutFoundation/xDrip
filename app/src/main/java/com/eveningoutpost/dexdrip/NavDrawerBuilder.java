@@ -94,8 +94,10 @@ public class NavDrawerBuilder {
                             }
                         } else { // If there haven't been two initial calibrations
                             if (Li3Store.isCollector()) { // Li3 starts calibrated: one finger-stick, never the two-point start
-                                this.nav_drawer_options.add(context.getString(R.string.add_calibration));
-                                this.nav_drawer_intents.add(new Intent(context, AddCalibration.class));
+                                if (Calibration.hasReadingsToCalibrateLi3()) {
+                                    this.nav_drawer_options.add(context.getString(R.string.add_calibration));
+                                    this.nav_drawer_intents.add(new Intent(context, AddCalibration.class));
+                                }
                             } else if (BgReading.isDataSuitableForDoubleCalibration() || Ob1G5CollectionService.isG5WantingInitialCalibration()) {
                                 if ((FirmwareCapability.isTransmitterRawIncapable(getTransmitterID()) && last_two_bgReadings.size() > 1) || FirmwareCapability.isDeviceAltOrAlt2OrAlt3(getTransmitterID()) ) { //A Firefly G6 after third reading or a G7
                                     this.nav_drawer_options.add(context.getString(R.string.add_calibration));

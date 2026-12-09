@@ -164,6 +164,8 @@ class Li3Parameters extends SlopeParameters {
     static final double SLOPE_MAX = 1.05;
     static final double INTERCEPT_MIN = -20;
     static final double INTERCEPT_MAX = 10;
+    /** Sensor values closer than this (mg/dL) cannot show a slope: finger-stick error is larger than its effect. */
+    static final double MIN_RAW_SPREAD = 20;
 
     Li3Parameters() {
         LOW_SLOPE_1 = SLOPE_MIN;
@@ -185,11 +187,6 @@ class Li3Parameters extends SlopeParameters {
     /** True when a typed slope is within the limits; not a number is not. */
     static boolean acceptsSlope(double slope) {
         return slope >= SLOPE_MIN && slope <= SLOPE_MAX;
-    }
-
-    /** The slope held within the limits; not a number gives 1. */
-    static double restrictSlope(double slope) {
-        return Double.isNaN(slope) ? 1 : Math.min(Math.max(slope, SLOPE_MIN), SLOPE_MAX);
     }
 
     /** True when a typed intercept is within the limits; not a number is not. */
@@ -218,6 +215,7 @@ class TestParameters extends SlopeParameters {
 @Table(name = "Calibration", id = BaseColumns._ID)
 public class Calibration extends Model {
     private final static String TAG = Calibration.class.getSimpleName();
+    private static volatile String refusalMessage; // see takeRefusalMessage()
     private final static double note_only_marker = 0.000001d;
 
     @Expose
@@ -620,9 +618,9 @@ public class Calibration extends Model {
     }
 
     private static Calibration create(double bg, long timeoffset, Context context, boolean note_only, long estimatedInterstitialLagSeconds, boolean typedByUser) {
+        if (typedByUser) refusalMessage = null;
         if (!typedByUser && !note_only && !acceptsFingerStickFromOtherSources()) {
             Log.uel(TAG, "Calibration not used: Li3 is only calibrated from Add Calibration");
-            JoH.static_toast_long(xdrip.gs(R.string.li3_calibrate_from_add_calibration));
             return null;
         }
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
@@ -640,6 +638,8 @@ public class Calibration extends Model {
 
         if (!note_only && refuseCalibration()) return null;
 
+        // Li3 may refuse the finger-stick below; the requests it clears are then put back
+        final List<CalibrationRequest> previousRequests = Li3Store.isCollector() ? CalibrationRequest.all() : null;
         if (!note_only) CalibrationRequest.clearAll();
         final Calibration calibration = new Calibration();
         Sensor sensor = Sensor.currentSensor();
@@ -661,7 +661,7 @@ public class Calibration extends Model {
             }
             if (bgReading != null && !note_only && isLi3ReadingWithoutRaw(bgReading)) {
                 // Stored before calibration was on: calibrating against it would read as a huge offset
-                JoH.static_toast_long(xdrip.gs(R.string.li3_calibration_wait_for_reading));
+                Log.uel(TAG, "Calibration not used: the last Li3 reading was stored before calibration was allowed");
                 return null;
             }
             if (bgReading != null) {
@@ -701,6 +701,8 @@ public class Calibration extends Model {
 
                     calibration.save();
 
+                    final Calibration previousCalibration = bgReading.calibration;
+                    final boolean previousFlag = bgReading.calibration_flag;
                     if (!note_only) {
                         bgReading.calibration = calibration;
                         bgReading.calibration_flag = true;
@@ -708,9 +710,16 @@ public class Calibration extends Model {
                     }
 
                     if ((!DexCollectionType.isAlwaysNativeCal()) && (!note_only)) {
-                        BgSendQueue.handleNewBgReading(bgReading, "update", context);
+                        // Li3 sends the reading on only once the finger-stick is accepted
+                        final boolean li3 = Li3Store.isCollector();
+                        if (!li3) BgSendQueue.handleNewBgReading(bgReading, "update", context);
                         // TODO probably should add a more fine grained prefs option in future
-                        calculate_w_l_s(prefs.getBoolean("infrequent_calibration", false));
+                        if (!calculate_w_l_s(prefs.getBoolean("infrequent_calibration", false))) {
+                            refuse(calibration, bgReading, previousCalibration, previousFlag);
+                            CalibrationRequest.replaceAll(previousRequests);
+                            return null;
+                        }
+                        if (li3) BgSendQueue.handleNewBgReading(bgReading, "update", context);
                         CalibrationSendQueue.addToQueue(calibration, context);
                         BgReading.pushBgReadingSyncToWatch(bgReading, false);
                         if (!Ob1G5CollectionService.usingNativeMode()) {
@@ -740,6 +749,29 @@ public class Calibration extends Model {
         return Calibration.last();
     }
 
+    /**
+     * The message for a finger-stick that was not used, for the screen it was typed on to show; null when there is
+     * none. Reading it clears it.
+     */
+    public static String takeRefusalMessage() {
+        final String message = refusalMessage;
+        refusalMessage = null;
+        return message;
+    }
+
+    /** Removes a finger-stick outside the Li3 limits and puts its reading back as it was. */
+    private static void refuse(final Calibration calibration, final BgReading bgReading,
+                               final Calibration previousCalibration, final boolean previousFlag) {
+        Log.uel(TAG, "Calibration not used: " + JoH.qs(calibration.bg, 0) + " mg/dL is outside the Li3 limits");
+        // Unlink first: the reading is deleted with the calibration it points to
+        bgReading.calibration = previousCalibration;
+        bgReading.calibration_flag = previousFlag;
+        bgReading.save();
+        calibration.delete();
+        PluggableCalibration.invalidateAllCaches();
+        refusalMessage = xdrip.gs(R.string.li3_calibration_refused);
+    }
+
     // no calibration for this data source (at least, not yet)
     private static boolean refuseCalibration() {
         if (!DexCollectionType.isNoCalibration()) return false;
@@ -763,11 +795,23 @@ public class Calibration extends Model {
                 .execute();
     }
 
-    private synchronized static void calculate_w_l_s() {
-        calculate_w_l_s(false);
+    private synchronized static boolean calculate_w_l_s() {
+        return calculate_w_l_s(false);
     }
 
-    private synchronized static void calculate_w_l_s(boolean extended) {
+    /** The distance between the lowest and the highest sensor value the finger-sticks were matched to, in mg/dL. */
+    private static double rawSpread(final List<Calibration> calibrations) {
+        double lowest = Double.MAX_VALUE;
+        double highest = -Double.MAX_VALUE;
+        for (final Calibration calibration : calibrations) {
+            lowest = Math.min(lowest, calibration.estimate_raw_at_time_of_calibration);
+            highest = Math.max(highest, calibration.estimate_raw_at_time_of_calibration);
+        }
+        return highest - lowest;
+    }
+
+    /** @return false when the last finger-stick would take Li3 outside its limits; nothing is saved then */
+    private synchronized static boolean calculate_w_l_s(boolean extended) {
         if (Sensor.isActive()) {
             double l = 0;
             double m = 0;
@@ -783,7 +827,7 @@ public class Calibration extends Model {
             if (calibrations == null) {
                 Log.e(TAG, "Somehow ended up with null calibration list!");
                 Home.toaststatic("Somehow ended up with null calibration list!");
-                return;
+                return true;
             }
 
             // less than 5 calibrations in last 4 days? cast the net wider if in extended mode
@@ -800,7 +844,11 @@ public class Calibration extends Model {
                 final Calibration calibration = Calibration.last();
                 ActiveAndroid.clearCache();
                 calibration.slope = 1;
-                calibration.intercept = sParams.restrictIntercept(calibration.bg - (calibration.raw_value * calibration.slope));
+                final double intercept = calibration.bg - (calibration.raw_value * calibration.slope);
+                if (sParams instanceof Li3Parameters && !((Li3Parameters) sParams).acceptsIntercept(intercept)) {
+                    return false;
+                }
+                calibration.intercept = sParams.restrictIntercept(intercept);
                 calibration.save();
                 CalibrationRequest.createOffset(calibration.bg, 25);
                 newFingerStickData();
@@ -828,18 +876,22 @@ public class Calibration extends Model {
                 double d = (l * n) - (m * m);
                 final Calibration calibration = Calibration.last();
                 ActiveAndroid.clearCache();
-                calibration.intercept = sParams.restrictIntercept(((n * p) - (m * q)) / d);
+                double intercept = ((n * p) - (m * q)) / d;
                 calibration.slope = ((l * q) - (m * p)) / d;
-                Log.d(TAG, "Calibration slope debug: slope:" + calibration.slope + " q:" + q + " m:" + m + " p:" + p + " d:" + d);
-                if (sParams instanceof Li3Parameters && !Li3Parameters.acceptsSlope(calibration.slope)) {
-                    // Held at the nearest limit; the handlers below would pick a steeper slope for a low one
-                    calibration.slope = Li3Parameters.restrictSlope(calibration.slope);
-                    if (calibrations.size() > 2) {
-                        calibration.possible_bad = true;
+                if (sParams instanceof Li3Parameters) {
+                    if (rawSpread(calibrations) < Li3Parameters.MIN_RAW_SPREAD
+                            || !Li3Parameters.acceptsSlope(calibration.slope)) {
+                        // Too close together, or a meter a little off: keep the slope at 1 and use the newest offset,
+                        // as for one finger-stick
+                        calibration.slope = 1;
+                        intercept = calibration.bg - (calibration.raw_value * calibration.slope);
                     }
-                    calibration.intercept = sParams.restrictIntercept(calibration.bg - (calibration.estimate_raw_at_time_of_calibration * calibration.slope));
-                    CalibrationRequest.createOffset(calibration.bg, 25);
+                    if (!((Li3Parameters) sParams).acceptsIntercept(intercept)) {
+                        return false;
+                    }
                 }
+                calibration.intercept = sParams.restrictIntercept(intercept);
+                Log.d(TAG, "Calibration slope debug: slope:" + calibration.slope + " q:" + q + " m:" + m + " p:" + p + " d:" + d);
                 if ((calibrations.size() == 2 && calibration.slope < sParams.getLowSlope1()) || (calibration.slope < sParams.getLowSlope2())) { // I have not seen a case where a value below 7.5 proved to be accurate but we should keep an eye on this
                     Log.d(TAG, "calibration.slope 1 : " + calibration.slope);
                     calibration.slope = calibration.slopeOOBHandler(0);
@@ -902,6 +954,7 @@ public class Calibration extends Model {
         } else {
             Log.d(TAG, "NO Current active sensor found!!");
         }
+        return true;
     }
 
     @NonNull
@@ -1109,15 +1162,32 @@ public class Calibration extends Model {
         return null;
     }
 
+    /** True when the last three readings carry a raw value, so Li3 may be offered a finger-stick, as G7 waits for three. */
+    public static boolean hasReadingsToCalibrateLi3() {
+        final List<BgReading> readings = BgReading.latestUnCalculated(3);
+        if (readings == null || readings.size() < 3) return false;
+        for (final BgReading reading : readings) {
+            if (isLi3ReadingWithoutRaw(reading)) return false;
+        }
+        return true;
+    }
+
     /** A Li3 reading stored before calibration was on carries no raw value; calibration must not use or rewrite it. */
     private static boolean isLi3ReadingWithoutRaw(final BgReading bgReading) {
         return Li3Store.isCollector() && bgReading.raw_data == BgReading.SPECIAL_RAW_NOT_AVAILABLE;
     }
 
     public void rawValueOverride(double rawValue, Context context) {
+        final double before = estimate_raw_at_time_of_calibration;
         estimate_raw_at_time_of_calibration = rawValue;
         save();
-        calculate_w_l_s();
+        if (!calculate_w_l_s()) {
+            // Li3: the new raw value would take the line outside the limits; keep the calibration as it was accepted
+            Log.uel(TAG, "Calibration kept: the new raw value is outside the Li3 limits");
+            estimate_raw_at_time_of_calibration = before;
+            save();
+            return;
+        }
         CalibrationSendQueue.addToQueue(this, context);
     }
 
