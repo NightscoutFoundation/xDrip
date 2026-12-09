@@ -77,7 +77,9 @@ public class NavDrawerBuilder {
                     if (last_two_bgReadings.size() > 1 || Ob1G5CollectionService.isG5WantingCalibration()) {
                         if ((last_two_calibrations.size() > 1) && !Ob1G5CollectionService.isG5WantingInitialCalibration()) { // After two successful initial calibrations
                             // TODO tighten this time limit
-                            if (bGreadings_in_last_30_mins.size() >= 2) {
+                            if (Li3Store.isCollector() && !Calibration.hasReadingsToCalibrateLi3()) {
+                                // Li3 without a recent reading with a raw value: nothing to compare a finger-stick with
+                            } else if (bGreadings_in_last_30_mins.size() >= 2) {
                                 long time_now = JoH.tsl();
                                 if ((time_now - last_two_calibrations.get(0).timestamp < (1000 * 60 * 60))
                                         && !Ob1G5CollectionService.isG5WantingCalibration()) { // Put steps in place to discourage over calibration

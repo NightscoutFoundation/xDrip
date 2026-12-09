@@ -162,7 +162,8 @@ public final class Li3Store {
 
     /**
      * True when the calibration was made for this Li3. A calibration made while another data source fed the same
-     * xDrip sensor, or brought in by a sync, was not, and Li3 never uses it.
+     * xDrip sensor was not, and Li3 never uses it. Ownership is by uuid only: a sync that overwrites an owned
+     * calibration keeps it owned, and the Li3 limits still decide whether it is used.
      */
     public static synchronized boolean ownsCalibration(String uuid) {
         return uuid != null && Arrays.asList(PersistentStore.getString(OWN_CALIBRATIONS_KEY, "").split(","))

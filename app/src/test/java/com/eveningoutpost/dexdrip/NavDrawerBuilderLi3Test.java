@@ -102,6 +102,68 @@ public class NavDrawerBuilderLi3Test extends RobolectricTestWithConfig {
         assertThat(targets).doesNotContain(AddCalibration.class.getName());
     }
 
+    /** When the last Li3 reading is older than 15 minutes, Li3 is not offered calibration. */
+    @Test
+    public void options_li3StaleReadings_noAddCalibration() {
+        // :: Setup
+        DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
+        reading(30);
+        reading(25);
+        reading(20);
+
+        // :: Act
+        List<String> targets = targetClasses(new NavDrawerBuilder(xdrip.getAppContext()));
+
+        // :: Verify
+        assertThat(targets).doesNotContain(AddCalibration.class.getName());
+    }
+
+    /**
+     * With two calibrations, a Li3 sensor whose last reading is LOW is offered neither calibration nor override: a
+     * finger-stick can't be compared with it.
+     */
+    @Test
+    public void options_li3TwoCalibrationsLastReadingLow_noCalibrationEntry() {
+        // :: Setup
+        DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
+        reading(15);
+        reading(10);
+        reading(5);
+        Calibration.create(125, xdrip.getAppContext());
+        Calibration.create(125, xdrip.getAppContext());
+        BgReading.bgReadingInsertFromGluPro(39, now, "Li3");
+
+        // :: Act
+        List<String> targets = targetClasses(new NavDrawerBuilder(xdrip.getAppContext()));
+
+        // :: Verify
+        assertThat(Calibration.latest(2)).hasSize(2);
+        assertThat(targets).doesNotContain(AddCalibration.class.getName());
+        assertThat(targets).doesNotContain(CalibrationOverride.class.getName());
+    }
+
+    /** With two calibrations, a Li3 sensor whose last reading is older than 15 minutes is offered neither entry. */
+    @Test
+    public void options_li3TwoCalibrationsStaleReadings_noCalibrationEntry() {
+        // :: Setup
+        DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
+        readings();
+        Calibration.create(125, xdrip.getAppContext());
+        Calibration.create(125, xdrip.getAppContext());
+        BgReading.deleteALL();
+        reading(30);
+        reading(25);
+        reading(20);
+
+        // :: Act
+        List<String> targets = targetClasses(new NavDrawerBuilder(xdrip.getAppContext()));
+
+        // :: Verify
+        assertThat(Calibration.latest(2)).hasSize(2);
+        assertThat(targets).doesNotContain(AddCalibration.class.getName());
+        assertThat(targets).doesNotContain(CalibrationOverride.class.getName());
+    }
+
     /** A calibrated Li3 sensor shows the calibration graph. */
     @Test
     public void options_li3Calibrated_calibrationGraph() {

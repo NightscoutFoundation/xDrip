@@ -39,6 +39,8 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
 
     private static final String REWRITE_HISTORY = "rewrite_history";
     private static final String UPLOAD_PREF = "cloud_storage_api_enable";
+    private static final String INTERCEPT_REFUSAL = "Calibration was rejected as it was out of the acceptable range. "
+            + "Li3 calibration allows an intercept from -20 to 10 mg/dL.";
 
     private Context context;
     private long now;
@@ -141,7 +143,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         String second = Calibration.takeRefusalMessage();
 
         // :: Verify
-        assertThat(first).isEqualTo(context.getString(R.string.li3_calibration_refused));
+        assertThat(first).isEqualTo(INTERCEPT_REFUSAL);
         assertThat(second).isNull();
     }
 
@@ -181,7 +183,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
     @Test
     public void create_li3TwoCalibrationsSlopeBelowLimit_slopeOne() {
         // :: Setup
-        reading(100, 20);
+        reading(100, 10);
         Calibration.create(110, context);
         reading(200, 0);
 
@@ -200,7 +202,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
     @Test
     public void create_li3TwoCalibrationsAccurateMeter_slopeOne() {
         // :: Setup
-        reading(100, 20);
+        reading(100, 10);
         Calibration.create(100, context);
         reading(125, 0);
 
@@ -221,7 +223,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
     @Test
     public void create_li3TwoCalibrationsSlopeAboveLimit_refused() {
         // :: Setup
-        reading(100, 20);
+        reading(100, 10);
         Calibration.create(100, context);
         reading(200, 0);
 
@@ -231,14 +233,17 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         // :: Verify
         assertThat(result).isNull();
         assertThat(Calibration.lastValid().bg).isEqualTo(100.0);
-        assertThat(Calibration.takeRefusalMessage()).isEqualTo(context.getString(R.string.li3_calibration_refused));
+        assertThat(Calibration.takeRefusalMessage()).isEqualTo(INTERCEPT_REFUSAL);
     }
 
-    /** A second finger-stick with a slope of 0.98 but an intercept of 12 is not used: the intercept is outside. */
+    /**
+     * A second finger-stick that fits a slope of 0.98 with an intercept of 12 is used with the slope at 1 and its own
+     * offset of 8, as one finger-stick would be: only a finger-stick whose own offset is outside the limits is refused.
+     */
     @Test
-    public void create_li3TwoCalibrationsInterceptAboveLimit_refused() {
+    public void create_li3TwoCalibrationsFitInterceptAbove_newestOffset() {
         // :: Setup
-        reading(100, 20);
+        reading(100, 10);
         Calibration.create(110, context);
         reading(200, 0);
 
@@ -246,8 +251,10 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         Calibration result = Calibration.create(208, context);
 
         // :: Verify
-        assertThat(result).isNull();
-        assertThat(Calibration.lastValid().bg).isEqualTo(110.0);
+        assertThat(result).isNotNull();
+        assertThat(Calibration.lastValid().bg).isEqualTo(208.0);
+        assertThat(Calibration.lastValid().slope).isEqualTo(1.0);
+        assertThat(Calibration.lastValid().intercept).isWithin(0.001).of(8.0);
     }
 
     /** A refused finger-stick keeps the finger-stick request that was already there. */
@@ -300,9 +307,9 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
     @Test
     public void create_li3ThirdCalibrationOutside_refusedKeepsTwo() {
         // :: Setup
-        reading(100, 40);
+        reading(100, 12);
         Calibration.create(100, context);
-        reading(150, 20);
+        reading(150, 6);
         Calibration.create(151, context);
         reading(200, 0);
         CalibrationRequest.clearAll();
@@ -417,7 +424,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
     @Test
     public void create_li3TwoCalibrationsSlopeWithinLimits_slopeKept() {
         // :: Setup
-        reading(100, 20);
+        reading(100, 10);
         Calibration.create(104, context);
         reading(200, 0);
 
@@ -467,6 +474,67 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(Calibration.last()).isNull();
         assertThat(Calibration.lastValid()).isNull();
         assertThat(ShadowToast.shownToastCount()).isEqualTo(0);
+    }
+
+    /**
+     * A finger-stick is not compared with a reading older than 15 minutes: after a gap in the readings, the sensor's
+     * value then may be far from the blood glucose now.
+     */
+    @Test
+    public void create_li3StaleReading_refused() {
+        // :: Setup
+        reading(100, 20);
+
+        // :: Act
+        Calibration result = Calibration.create(110, context);
+
+        // :: Verify
+        assertThat(result).isNull();
+        assertThat(Calibration.last()).isNull();
+    }
+
+    /** A finger-stick refused for a reading without a raw value keeps the finger-stick request already there. */
+    @Test
+    public void create_li3ReadingWithoutRaw_keepsCalibrationRequest() {
+        // :: Setup
+        BgReading.bgReadingInsertFromGluPro(100, now, "Li3");
+        CalibrationRequest.createRange(60, 140);
+
+        // :: Act
+        Calibration.create(110, context);
+
+        // :: Verify
+        List<CalibrationRequest> requests = new Select().from(CalibrationRequest.class).execute();
+        assertThat(requests).hasSize(1);
+    }
+
+    /** A finger-stick refused for a reading older than 15 minutes keeps the finger-stick request already there. */
+    @Test
+    public void create_li3StaleReading_keepsCalibrationRequest() {
+        // :: Setup
+        reading(100, 20);
+        CalibrationRequest.createRange(60, 140);
+
+        // :: Act
+        Calibration.create(110, context);
+
+        // :: Verify
+        List<CalibrationRequest> requests = new Select().from(CalibrationRequest.class).execute();
+        assertThat(requests).hasSize(1);
+    }
+
+    /** A finger-stick compared with a reading 14 minutes old is used. */
+    @Test
+    public void create_li3ReadingFourteenMinutes_accepted() {
+        // :: Setup
+        reading(100, 14);
+
+        // :: Act
+        Calibration result = Calibration.create(110, context);
+
+        // :: Verify
+        assertThat(result).isNotNull();
+        assertThat(Calibration.lastValid().intercept).isWithin(0.001).of(10.0);
     }
 
     /**
@@ -525,7 +593,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
     public void create_dexcomTwoCalibrationsSteep_slopePulledIn() {
         // :: Setup
         DexCollectionType.setDexCollectionType(DexCollectionType.DexcomG5);
-        reading(100, 20);
+        reading(100, 10);
         Calibration.create(100, context);
         reading(200, 0);
 
@@ -599,7 +667,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         String message = Calibration.overwriteLastValid(false, "15");
 
         // :: Verify
-        assertThat(message).isEqualTo("Li3 calibration allows an intercept from -20 to 10");
+        assertThat(message).isEqualTo("Li3 calibration allows an intercept from -20 to 10 mg/dL");
         assertThat(Calibration.lastValid().intercept).isWithin(0.01).of(10);
     }
 
@@ -666,7 +734,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
     @Test
     public void rawValueOverride_li3SlopeOutside_slopeOne() {
         // :: Setup
-        reading(100, 20);
+        reading(100, 10);
         Calibration.create(100, context);
         reading(100, 0);
         Calibration.create(100, context);
@@ -681,13 +749,13 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
     }
 
     /**
-     * A new raw value that gives a slope within the limits but an intercept outside them is not used: the calibration
-     * stays as it was accepted.
+     * A new raw value that fits a slope within the limits but an intercept outside them keeps the slope at 1 and the
+     * newest offset, as a second finger-stick would.
      */
     @Test
-    public void rawValueOverride_li3InterceptOutside_keptAsAccepted() {
+    public void rawValueOverride_li3FitInterceptOutside_newestOffset() {
         // :: Setup
-        reading(300, 20);
+        reading(300, 10);
         Calibration.create(290, context);
         reading(380, 0);
         Calibration second = Calibration.create(370, context);
@@ -699,7 +767,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         Calibration calibration = Calibration.byid(second.getId());
         assertThat(calibration.slope).isEqualTo(1.0);
         assertThat(calibration.intercept).isWithin(0.01).of(-10.0);
-        assertThat(calibration.estimate_raw_at_time_of_calibration).isWithin(0.6).of(380.0);
+        assertThat(calibration.estimate_raw_at_time_of_calibration).isWithin(0.001).of(376.56);
     }
 
     /** Text that is not a number is refused for Li3, without an exception. */
@@ -861,7 +929,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
 
         // :: Verify
         assertThat(result).isNull();
-        assertThat(Calibration.takeRefusalMessage()).isNotNull();
+        assertThat(Calibration.takeRefusalMessage()).isNull();
     }
 
     /**

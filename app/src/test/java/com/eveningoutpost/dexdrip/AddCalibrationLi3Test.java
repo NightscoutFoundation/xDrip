@@ -1,6 +1,7 @@
 package com.eveningoutpost.dexdrip;
 
 import static com.eveningoutpost.dexdrip.utilitymodels.Constants.HOUR_IN_MS;
+import static com.eveningoutpost.dexdrip.utilitymodels.Constants.MINUTE_IN_MS;
 import static com.google.common.truth.Truth.assertThat;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -37,6 +38,9 @@ import java.util.concurrent.TimeUnit;
  * @author Asbjørn Aarrestad - 2026-12-09
  */
 public class AddCalibrationLi3Test extends RobolectricTestWithConfig {
+
+    private static final String INTERCEPT_REFUSAL = "Calibration was rejected as it was out of the acceptable range. "
+            + "Li3 calibration allows an intercept from -20 to 10 mg/dL.";
 
     private long now;
 
@@ -80,7 +84,7 @@ public class AddCalibrationLi3Test extends RobolectricTestWithConfig {
         AlertDialog dialog = ((AlertDialog) ShadowDialog.getLatestDialog());
         assertThat(dialog).isNotNull();
         assertThat(((TextView) dialog.findViewById(android.R.id.message)).getText().toString())
-                .isEqualTo(screen.getString(R.string.li3_calibration_refused));
+                .isEqualTo(INTERCEPT_REFUSAL);
         assertThat(screen.isFinishing()).isFalse();
     }
 
@@ -130,7 +134,43 @@ public class AddCalibrationLi3Test extends RobolectricTestWithConfig {
         AlertDialog dialog = ((AlertDialog) ShadowDialog.getLatestDialog());
         assertThat(dialog).isNotNull();
         assertThat(((TextView) dialog.findViewById(android.R.id.message)).getText().toString())
-                .isEqualTo(screen.getString(R.string.li3_calibration_refused));
+                .isEqualTo(INTERCEPT_REFUSAL);
+        Calibration kept = Calibration.lastValid();
+        assertThat(kept).isNotNull();
+        assertThat(kept.bg).isEqualTo(110.0);
+    }
+
+    /**
+     * An override against a LOW reading is not used, and the calibration it would have replaced stays in use: the
+     * readings keep their offset.
+     */
+    @Test
+    public void override_li3LastReadingLow_keepsCalibration() {
+        // :: Setup
+        Calibration.create(110, xdrip.getAppContext());
+        BgReading.bgReadingInsertFromGluPro(39, now + MINUTE_IN_MS, "Li3");
+        Activity screen = Robolectric.buildActivity(CalibrationOverride.class).create().get();
+
+        // :: Act
+        save(screen, "60");
+
+        // :: Verify
+        Calibration kept = Calibration.lastValid();
+        assertThat(kept).isNotNull();
+        assertThat(kept.bg).isEqualTo(110.0);
+    }
+
+    /** An override with a value xDrip does not accept at all keeps the calibration it would have replaced. */
+    @Test
+    public void override_li3InvalidValue_keepsCalibration() {
+        // :: Setup
+        Calibration.create(110, xdrip.getAppContext());
+        Activity screen = Robolectric.buildActivity(CalibrationOverride.class).create().get();
+
+        // :: Act
+        save(screen, "1000");
+
+        // :: Verify
         Calibration kept = Calibration.lastValid();
         assertThat(kept).isNotNull();
         assertThat(kept.bg).isEqualTo(110.0);
