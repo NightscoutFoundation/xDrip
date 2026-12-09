@@ -153,6 +153,7 @@ import com.eveningoutpost.dexdrip.ui.graphic.ITrendArrow;
 import com.eveningoutpost.dexdrip.ui.graphic.TrendArrowFactory;
 import com.eveningoutpost.dexdrip.utils.ActivityWithMenu;
 import com.eveningoutpost.dexdrip.utils.BgToSpeech;
+import com.eveningoutpost.dexdrip.utils.CipherUtils;
 import com.eveningoutpost.dexdrip.utils.DatabaseUtil;
 import com.eveningoutpost.dexdrip.utils.DexCollectionType;
 import com.eveningoutpost.dexdrip.utils.DisplayQRCode;
@@ -188,7 +189,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Timer;
 import java.util.TimerTask;
-import java.util.UUID;
 
 import javax.inject.Inject;
 
@@ -207,9 +207,9 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
     private static final int MAX_INSULIN_PROFILES = 3;
     public final int maxInsulinProfiles = MultipleInsulins.isEnabled() ? MAX_INSULIN_PROFILES : 0;
     // Voice and watch extras are only handled when the intent carries this token. xDrip's own senders add it
-    // with markInternal; it is created per process.
+    // with markInternal; it is created once per installation and kept in PersistentStore.
     private static final String INTERNAL_TOKEN_EXTRA = "xdrip-internal-token";
-    private static final String INTERNAL_TOKEN = UUID.randomUUID().toString();
+    private static final String INTERNAL_TOKEN_STORE_KEY = "home-internal-token";
     public final static String START_SPEECH_RECOGNITION = "START_APP_SPEECH_RECOGNITION";
     public final static String START_TEXT_RECOGNITION = "START_APP_TEXT_RECOGNITION";
     public final static String CREATE_TREATMENT_NOTE = "CREATE_TREATMENT_NOTE";
@@ -965,11 +965,21 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
 
     /** Marks an intent to Home as sent from inside xDrip, so its voice and watch commands are accepted. */
     public static Intent markInternal(final Intent intent) {
-        return intent.putExtra(INTERNAL_TOKEN_EXTRA, INTERNAL_TOKEN);
+        return intent.putExtra(INTERNAL_TOKEN_EXTRA, internalToken());
     }
 
     private static boolean isInternal(final Bundle bundle) {
-        return INTERNAL_TOKEN.equals(bundle.getString(INTERNAL_TOKEN_EXTRA));
+        final String token = bundle.getString(INTERNAL_TOKEN_EXTRA);
+        return token != null && !token.isEmpty() && token.equals(internalToken());
+    }
+
+    private static synchronized String internalToken() {
+        String token = PersistentStore.getString(INTERNAL_TOKEN_STORE_KEY, "");
+        if (token.isEmpty()) {
+            token = CipherUtils.getRandomHexKey();
+            PersistentStore.setString(INTERNAL_TOKEN_STORE_KEY, token);
+        }
+        return token;
     }
 
     private void processIncomingBundle(Bundle bundle) {

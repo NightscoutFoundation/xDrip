@@ -63,6 +63,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
     public void tearDown() {
         new Delete().from(Treatments.class).execute();
         PersistentStore.removeItem("watch-last-received-text");
+        PersistentStore.removeItem("home-internal-token");
         BgReading.deleteALL();
         Sensor.deleteAll();
         Pref.removeItem("warning_agreed_to");
@@ -204,6 +205,37 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
         // :: Setup
         Intent intent = unmarked(WatchUpdaterService.WEARABLE_VOICE_PAYLOAD, "carbs 20")
                 .putExtra("xdrip-internal-token", "not-the-real-token");
+
+        // :: Act
+        Home home = Robolectric.buildActivity(Home.class, intent).setup().get();
+
+        // :: Verify
+        assertThat(home.findViewById(R.id.treatmentTextView).getVisibility()).isNotEqualTo(View.VISIBLE);
+        assertThat(home.findViewById(R.id.approveTreatment).getVisibility()).isNotEqualTo(View.VISIBLE);
+    }
+
+    /** A command carrying the token kept from an earlier run, such as one restored from recents, is handled. */
+    @Test
+    public void voicePayloadWithStoredToken_isShownForApproval() {
+        // :: Setup
+        PersistentStore.setString("home-internal-token", "token-from-earlier-run");
+        Intent intent = unmarked(WatchUpdaterService.WEARABLE_VOICE_PAYLOAD, "carbs 20")
+                .putExtra("xdrip-internal-token", "token-from-earlier-run");
+
+        // :: Act
+        Home home = Robolectric.buildActivity(Home.class, intent).setup().get();
+
+        // :: Verify
+        assertThat(treatmentText(home)).isEqualTo("carbs 20");
+        assertThat(home.findViewById(R.id.approveTreatment).getVisibility()).isEqualTo(View.VISIBLE);
+    }
+
+    /** A command carrying an empty token is ignored. */
+    @Test
+    public void voicePayloadWithEmptyToken_isIgnored() {
+        // :: Setup
+        Intent intent = unmarked(WatchUpdaterService.WEARABLE_VOICE_PAYLOAD, "carbs 20")
+                .putExtra("xdrip-internal-token", "");
 
         // :: Act
         Home home = Robolectric.buildActivity(Home.class, intent).setup().get();
