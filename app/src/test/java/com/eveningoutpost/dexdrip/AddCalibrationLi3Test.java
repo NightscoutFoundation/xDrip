@@ -11,7 +11,6 @@ import android.widget.EditText;
 import android.widget.TextView;
 
 import com.activeandroid.query.Delete;
-import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
 import com.eveningoutpost.dexdrip.models.BgReading;
 import com.eveningoutpost.dexdrip.models.BloodTest;
 import com.eveningoutpost.dexdrip.models.Calibration;
@@ -47,7 +46,6 @@ public class AddCalibrationLi3Test extends RobolectricTestWithConfig {
         xdrip.setContextAlways(RuntimeEnvironment.application);
         clearStoredData();
         DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, true);
         Pref.setString("units", "mgdl");
         now = JoH.tsl();
         Sensor.create(now - 12 * HOUR_IN_MS);
@@ -62,7 +60,6 @@ public class AddCalibrationLi3Test extends RobolectricTestWithConfig {
             Inevitable.kill(id);
             id = id + "-" + n;
         }
-        Pref.removeItem(Li3Store.PREF_CALIBRATION);
         Pref.removeItem(DexCollectionType.DEX_COLLECTION_METHOD);
         Pref.removeItem("units");
         clearStoredData();
@@ -147,7 +144,7 @@ public class AddCalibrationLi3Test extends RobolectricTestWithConfig {
         ShadowLooper.idleMainLooper();
     }
 
-    /** Stores a reading that carries the sensor's value as its raw value, as Li3 does with calibration allowed. */
+    /** Stores a reading that carries the sensor's value as its raw value, as Li3 stores it. */
     private void reading(double value) {
         BgReading reading = BgReading.bgReadingInsertFromGluPro(value, now, "Li3");
         reading.raw_data = value;

@@ -660,8 +660,8 @@ public class Calibration extends Model {
                 bgReading = BgReading.getForPreciseTimestamp(new Date().getTime() - ((timeoffset - estimatedInterstitialLagSeconds) * 1000 ), (15 * 60 * 1000));
             }
             if (bgReading != null && !note_only && isLi3ReadingWithoutRaw(bgReading)) {
-                // Stored before calibration was on: calibrating against it would read as a huge offset
-                Log.uel(TAG, "Calibration not used: the last Li3 reading was stored before calibration was allowed");
+                // Stored by an earlier xDrip, or a LO/HI marker: calibrating against it would read as a huge offset
+                Log.uel(TAG, "Calibration not used: the last Li3 reading has no raw value");
                 return null;
             }
             if (bgReading != null) {
@@ -960,7 +960,7 @@ public class Calibration extends Model {
     @NonNull
     private static SlopeParameters getSlopeParameters() {
 
-        if (Li3Store.isCollector()) { // also with the setting off, as for the engineering-mode overwrite
+        if (Li3Store.isCollector()) {
             return new Li3Parameters();
         }
 
@@ -1127,8 +1127,7 @@ public class Calibration extends Model {
 
     /**
      * Overwrites the slope or intercept of the latest valid calibration, as typed in engineering mode. For a Li3 sensor
-     * the value must be a number within the Li3 limits, whatever the calibration setting; other collectors are
-     * unchanged.
+     * the value must be a number within the Li3 limits; other collectors are unchanged.
      *
      * @param slope true for the slope, false for the intercept
      * @return null when saved, else the message for the user
@@ -1172,7 +1171,10 @@ public class Calibration extends Model {
         return true;
     }
 
-    /** A Li3 reading stored before calibration was on carries no raw value; calibration must not use or rewrite it. */
+    /**
+     * A Li3 reading stored by an earlier xDrip, or a LO/HI marker, carries no raw value; calibration must not use or
+     * rewrite it.
+     */
     private static boolean isLi3ReadingWithoutRaw(final BgReading bgReading) {
         return Li3Store.isCollector() && bgReading.raw_data == BgReading.SPECIAL_RAW_NOT_AVAILABLE;
     }

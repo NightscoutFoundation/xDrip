@@ -5,7 +5,6 @@ import static com.eveningoutpost.dexdrip.utilitymodels.Constants.MINUTE_IN_MS;
 import static com.google.common.truth.Truth.assertThat;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 
 import androidx.preference.PreferenceManager;
 
@@ -13,7 +12,6 @@ import com.activeandroid.query.Delete;
 import com.activeandroid.query.Select;
 import com.eveningoutpost.dexdrip.R;
 import com.eveningoutpost.dexdrip.RobolectricTestWithConfig;
-import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
 import com.eveningoutpost.dexdrip.utilitymodels.UploaderQueue;
 import com.eveningoutpost.dexdrip.utils.DexCollectionType;
@@ -51,7 +49,6 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         context = RuntimeEnvironment.application;
         clearStoredData();
         DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, true);
         now = JoH.tsl();
         // Younger than a day, so the old slope handler would still pick a slope above 1
         Sensor.create(now - 12 * HOUR_IN_MS, UUID.randomUUID().toString());
@@ -59,7 +56,6 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
 
     @After
     public void tearDown() {
-        Pref.removeItem(Li3Store.PREF_CALIBRATION);
         Pref.removeItem(DexCollectionType.DEX_COLLECTION_METHOD);
         Pref.removeItem(UPLOAD_PREF);
         Calibration.takeRefusalMessage();
@@ -435,7 +431,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(new Select().from(CalibrationRequest.class).execute()).isEmpty();
     }
 
-    /** A second finger-stick does not rewrite readings stored before the setting was on; they have no raw value. */
+    /** A second finger-stick does not rewrite readings an earlier xDrip stored; they have no raw value. */
     @Test
     public void adjustRecent_li3FactoryReadings_untouched() {
         // :: Setup
@@ -456,7 +452,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
 
     // ==================================================== Refusals ===================================================
 
-    /** Calibrating against a reading from before the setting was on is refused: it has no raw value. */
+    /** Calibrating against a reading an earlier xDrip stored is refused: it has no raw value. */
     @Test
     public void create_li3ReadingWithoutRaw_refused() {
         // :: Setup
@@ -470,20 +466,6 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(Calibration.last()).isNull();
         assertThat(Calibration.lastValid()).isNull();
         assertThat(ShadowToast.shownToastCount()).isEqualTo(0);
-    }
-
-    /** With the setting off, a Li3 sensor is not calibrated. */
-    @Test
-    public void create_li3SettingOff_refused() {
-        // :: Setup
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, false);
-        reading(100, 0);
-
-        // :: Act
-        Calibration.create(110, context);
-
-        // :: Verify
-        assertThat(Calibration.last()).isNull();
     }
 
     /**
@@ -604,59 +586,6 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(calibrations).hasSize(2);
     }
 
-    // ================================================== Start fresh ==================================================
-
-    /** Turning the setting off and on again starts fresh: the earlier finger-stick is not used again. */
-    @Test
-    public void toggle_li3OffAndOn_startsFresh() {
-        // :: Setup
-        calibrated();
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-        prefs.registerOnSharedPreferenceChangeListener(Li3Store.prefListener);
-
-        // :: Act
-        prefs.edit().putBoolean(Li3Store.PREF_CALIBRATION, false).commit();
-        prefs.edit().putBoolean(Li3Store.PREF_CALIBRATION, true).commit();
-
-        // :: Verify
-        prefs.unregisterOnSharedPreferenceChangeListener(Li3Store.prefListener);
-        assertThat(Calibration.lastValid()).isNull();
-    }
-
-    /** Another Li3 setting leaves the calibration alone. */
-    @Test
-    public void toggle_li3OtherSetting_keepsCalibration() {
-        // :: Setup
-        calibrated();
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-        prefs.registerOnSharedPreferenceChangeListener(Li3Store.prefListener);
-
-        // :: Act
-        prefs.edit().putBoolean(Li3Store.PREF_SMOOTHING, true).commit();
-
-        // :: Verify
-        prefs.unregisterOnSharedPreferenceChangeListener(Li3Store.prefListener);
-        prefs.edit().remove(Li3Store.PREF_SMOOTHING).commit();
-        assertThat(Calibration.lastValid()).isNotNull();
-    }
-
-    /** With another collector selected, the Li3 setting does not touch that collector's calibrations. */
-    @Test
-    public void toggle_otherCollector_keepsCalibration() {
-        // :: Setup
-        calibrated();
-        DexCollectionType.setDexCollectionType(DexCollectionType.DexcomG5);
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
-        prefs.registerOnSharedPreferenceChangeListener(Li3Store.prefListener);
-
-        // :: Act
-        prefs.edit().putBoolean(Li3Store.PREF_CALIBRATION, false).commit();
-
-        // :: Verify
-        prefs.unregisterOnSharedPreferenceChangeListener(Li3Store.prefListener);
-        assertThat(Calibration.lastValid()).isNotNull();
-    }
-
     // ============================================ Engineering-mode overwrite ==========================================
 
     /** An intercept outside the Li3 limits is refused with the limits named, and the calibration is unchanged. */
@@ -729,33 +658,17 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(Calibration.lastValid().intercept).isEqualTo(-12.0);
     }
 
-    /** The limits hold for a Li3 sensor even with calibration turned off afterwards. */
-    @Test
-    public void overwrite_li3SettingOff_stillLimited() {
-        // :: Setup
-        calibrated();
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, false);
-
-        // :: Act
-        String message = Calibration.overwriteLastValid(false, "35");
-
-        // :: Verify
-        assertThat(message).isNotNull();
-        assertThat(Calibration.lastValid().intercept).isWithin(0.01).of(10);
-    }
-
     /**
-     * A calibration recalculated for a Li3 sensor keeps the Li3 limits with the setting turned off afterwards, as the
-     * overwrite does. Here the raw value is moved so far that the fitted line is flat, so the slope stays at 1.
+     * A calibration recalculated for a Li3 sensor keeps the Li3 limits, as the overwrite does. Here the raw value is
+     * moved so far that the fitted line is flat, so the slope stays at 1.
      */
     @Test
-    public void rawValueOverride_li3SettingOffSlopeOutside_slopeOne() {
+    public void rawValueOverride_li3SlopeOutside_slopeOne() {
         // :: Setup
         reading(100, 20);
         Calibration.create(100, context);
         reading(100, 0);
         Calibration.create(100, context);
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, false);
 
         // :: Act
         Calibration.last().rawValueOverride(60, context);
@@ -828,7 +741,7 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         Calibration.create(110, context);
     }
 
-    /** Stores a reading that carries the sensor's value as its raw value, as Li3 does with the setting on. */
+    /** Stores a reading that carries the sensor's value as its raw value, as Li3 stores it. */
     private List<UploaderQueue> updatesQueuedFor(BgReading reading) {
         return new Select().from(UploaderQueue.class)
                 .where("action = ?", "update")

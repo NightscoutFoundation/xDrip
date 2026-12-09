@@ -345,12 +345,6 @@ public class Notifications extends IntentService {
         reportNoiseChanges();
 
 
-        if (DexCollectionType.isNoCalibration()) {
-            // e.g. Li3 with calibration off: not calibrated, even when calibrations from before are stored
-            clearAllCalibrationNotifications();
-            return unclearReading;
-        }
-
         Sensor sensor = Sensor.currentSensor();
         // TODO need to check performance of rest of this method when in follower mode
         final List<BgReading> bgReadings = BgReading.latest(3);

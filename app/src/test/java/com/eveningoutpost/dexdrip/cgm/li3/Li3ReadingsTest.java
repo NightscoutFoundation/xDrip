@@ -4,9 +4,6 @@ import static com.eveningoutpost.dexdrip.models.JoH.tsl;
 import static com.eveningoutpost.dexdrip.utilitymodels.Constants.DAY_IN_MS;
 import static com.eveningoutpost.dexdrip.utilitymodels.Constants.MINUTE_IN_MS;
 import static com.google.common.truth.Truth.assertThat;
-import static org.robolectric.Shadows.shadowOf;
-
-import android.os.Looper;
 
 import com.activeandroid.query.Delete;
 import com.activeandroid.query.Select;
@@ -23,7 +20,6 @@ import com.eveningoutpost.dexdrip.xdrip;
 import org.junit.After;
 import org.junit.Test;
 import org.robolectric.RuntimeEnvironment;
-import org.robolectric.shadows.ShadowToast;
 
 import java.util.List;
 
@@ -81,7 +77,6 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         Pref.removeItem(Li3Store.PREF_SMOOTHING);
         Pref.removeItem("bypass_calibration_quality_check");
         Pref.removeItem("dex_collection_method");
-        Pref.removeItem(Li3Store.PREF_CALIBRATION);
         Pref.removeItem("rewrite_history");
         UserError.ExtraLogTags.readPreference("");
         Li3Store.forgetSensor();
@@ -883,56 +878,6 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
 
     // ================================================== calibration ==================================================
 
-    /** Li3 is never calibrated: a finger-stick calibration is refused and the reading keeps the sensor's value. */
-    @Test
-    public void calibration_li3_refusedAndReadingUnchanged() {
-        // :: Setup
-        DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
-        readings.onRealtime(reading(1010, 120), now);
-
-        // :: Act
-        Calibration calibration = Calibration.create(100, RuntimeEnvironment.application);
-
-        // :: Verify
-        assertThat(calibration).isNull();
-        assertThat(Calibration.getCalibrationsForSensor(Sensor.currentSensor(), 3)).isEmpty();
-        assertThat(storedAt(1010).calculated_value).isEqualTo(120.0);
-    }
-
-    /**
-     * A refused calibration is an event, not an error: the event log says the source cannot be calibrated, nothing is
-     * logged as an error, and the toast says the sensor cannot be calibrated.
-     */
-    @Test
-    public void calibration_li3_refusalLoggedAsEventWithReason() {
-        // :: Setup
-        DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
-        readings.onRealtime(reading(1010, 120), now);
-
-        // :: Act
-        Calibration.create(100, RuntimeEnvironment.application);
-
-        // :: Verify
-        int events = 0;
-        int errors = 0;
-        for (UserError entry : UserError.all()) {
-            if (!"Calibration".equals(entry.shortError)) {
-                continue;
-            }
-            if (entry.severity == 5 && "Calibration not used: Li3 cannot be calibrated".equals(entry.message)) {
-                events++;
-            }
-            if (entry.severity == 2 || entry.severity == 3) {
-                errors++;
-            }
-        }
-        assertThat(events).isEqualTo(1);
-        assertThat(errors).isEqualTo(0);
-        shadowOf(Looper.getMainLooper()).idle();
-        assertThat(ShadowToast.getTextOfLatestToast())
-                .isEqualTo("This sensor cannot be calibrated.");
-    }
-
     /** A finger-stick kept as a note only is still stored for the graph, and the reading keeps the sensor's value. */
     @Test
     public void calibration_li3NoteOnly_storedAndReadingUnchanged() {
@@ -968,13 +913,13 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         assertThat(storedAt(1010).calculated_value).isEqualTo(120.0);
     }
 
-    // ============================================= calibration setting on =============================================
+    // ================================================ Calibration ====================================================
 
-    /** With the setting off, a reading is stored exactly as before: the sensor's value and no raw value. */
+    /** With another collector selected, a reading is stored exactly as before: the sensor's value and no raw value. */
     @Test
-    public void onRealtime_calibrationOff_sameAsFactory() {
+    public void onRealtime_otherCollector_sameAsFactory() {
         // :: Setup
-        DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
+        DexCollectionType.setDexCollectionType(DexCollectionType.DexcomG5);
 
         // :: Act
         readings.onRealtime(reading(1000, 120), now);
@@ -987,11 +932,11 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         assertThat(stored.age_adjusted_raw_value).isEqualTo(0.0);
     }
 
-    /** With the setting on and no calibration yet, a reading keeps the sensor's value and carries it as raw. */
+    /** Before any calibration, a reading keeps the sensor's value and carries it as raw. */
     @Test
-    public void onRealtime_calibrationOnNoCalibration_storesRawValue() {
+    public void onRealtime_noCalibration_storesRawValue() {
         // :: Setup
-        calibrationOn();
+        li3Collector();
 
         // :: Act
         readings.onRealtime(reading(1000, 120), now);
@@ -1008,7 +953,7 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
     @Test
     public void onRealtime_calibrated_usesCalibration() {
         // :: Setup
-        calibrationOn();
+        li3Collector();
         readings.onRealtime(reading(1000, 120), now);
         Calibration.create(130, RuntimeEnvironment.application);
 
@@ -1023,7 +968,7 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
     @Test
     public void onRealtime_calibrated_repeatedMinute_storedOnce() {
         // :: Setup
-        calibrationOn();
+        li3Collector();
         readings.onRealtime(reading(1000, 120), now);
         Calibration.create(130, RuntimeEnvironment.application);
 
@@ -1035,45 +980,11 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         assertThat(readingsAt(1005)).isEqualTo(1);
     }
 
-    /** Turning the setting off goes back to the sensor's value, even with a calibration stored. */
-    @Test
-    public void onRealtime_calibrationOff_ignoresStoredCalibration() {
-        // :: Setup
-        calibrationOn();
-        readings.onRealtime(reading(1000, 120), now);
-        Calibration.create(130, RuntimeEnvironment.application);
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, false);
-
-        // :: Act
-        readings.onRealtime(reading(1005, 120), now);
-
-        // :: Verify
-        assertThat(storedAt(1005).calculated_value).isEqualTo(120.0);
-    }
-
-    /** Turning the setting back on uses the calibration stored before. */
-    @Test
-    public void onRealtime_calibrationBackOn_usesStoredCalibration() {
-        // :: Setup
-        calibrationOn();
-        readings.onRealtime(reading(1000, 120), now);
-        Calibration.create(130, RuntimeEnvironment.application);
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, false);
-        readings.onRealtime(reading(1005, 120), now);
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, true);
-
-        // :: Act
-        readings.onRealtime(reading(1010, 120), now);
-
-        // :: Verify
-        assertThat(storedAt(1010).calculated_value).isWithin(0.01).of(130.0);
-    }
-
     /** A new sensor starts from its own value: the old sensor's calibration does not carry over. */
     @Test
     public void onRealtime_newSensorAfterCalibration_factoryValue() {
         // :: Setup
-        calibrationOn();
+        li3Collector();
         readings.onRealtime(reading(1000, 120), now);
         Calibration.create(130, RuntimeEnvironment.application);
         Li3Store.forgetSensor();
@@ -1096,7 +1007,7 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
     @Test
     public void onHistory_calibrated_usesCalibration() {
         // :: Setup
-        calibrationOn();
+        li3Collector();
         readings.onRealtime(reading(1010, 120), now);
         Calibration.create(130, RuntimeEnvironment.application);
 
@@ -1114,7 +1025,7 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
     @Test
     public void onRealtime_calibratedLow_staysLow() {
         // :: Setup
-        calibrationOn();
+        li3Collector();
         readings.onRealtime(reading(1000, 120), now);
         Calibration.create(135, RuntimeEnvironment.application);
 
@@ -1134,7 +1045,7 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
     @Test
     public void onRealtime_calibratedSmoothedLow_notCalibrated() {
         // :: Setup
-        calibrationOn();
+        li3Collector();
         Pref.setBoolean(Li3Store.PREF_SMOOTHING, true);
         Pref.setString("libre_filter_length", "25");
         readings.onRealtime(reading(1000, 120), now);
@@ -1153,7 +1064,7 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
     @Test
     public void onRealtime_calibratedHigh_staysHigh() {
         // :: Setup
-        calibrationOn();
+        li3Collector();
         readings.onRealtime(reading(1000, 120), now);
         Calibration.create(100, RuntimeEnvironment.application);
 
@@ -1175,7 +1086,7 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
     @Test
     public void onHistory_afterCalibration_keepsOffset() {
         // :: Setup
-        calibrationOn();
+        li3Collector();
         readings.onRealtime(reading(1000, 120), now);
         Calibration.create(130, RuntimeEnvironment.application);
         readings.onRealtime(reading(1005, 120), now);
@@ -1191,9 +1102,8 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
 
     // ==================================================== helpers ====================================================
 
-    private static void calibrationOn() {
+    private static void li3Collector() {
         DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, true);
     }
 
 

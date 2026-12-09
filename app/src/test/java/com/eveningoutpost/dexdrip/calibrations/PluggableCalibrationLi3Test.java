@@ -3,7 +3,6 @@ package com.eveningoutpost.dexdrip.calibrations;
 import static com.google.common.truth.Truth.assertThat;
 
 import com.eveningoutpost.dexdrip.RobolectricTestWithConfig;
-import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
 import com.eveningoutpost.dexdrip.utils.DexCollectionType;
 import com.eveningoutpost.dexdrip.xdrip;
@@ -34,19 +33,15 @@ public class PluggableCalibrationLi3Test extends RobolectricTestWithConfig {
     @After
     public void tearDown() {
         Pref.removeItem(PLUGIN_PREF);
-        Pref.removeItem(Li3Store.PREF_CALIBRATION);
         Pref.removeItem(DexCollectionType.DEX_COLLECTION_METHOD);
         PluggableCalibration.invalidatePluginCache();
     }
 
     // ================================================================================================================
 
-    /** With Li3 calibration on, no plugin is used, for stored readings or for display. */
+    /** While Li3 is the collector, no plugin is used, for stored readings or for display. */
     @Test
-    public void plugin_li3CalibrationOn_none() {
-        // :: Setup
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, true);
-
+    public void plugin_li3_none() {
         // :: Act
         CalibrationAbstract plugin = PluggableCalibration.getCalibrationPluginFromPreferences();
 
@@ -54,12 +49,13 @@ public class PluggableCalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(plugin).isNull();
     }
 
-    /** The plugin is not used even when it was looked up before the setting was turned on. */
+    /** The plugin is not used even when it was looked up while another collector was selected. */
     @Test
-    public void plugin_li3CalibrationTurnedOnAfterLookup_none() {
+    public void plugin_li3SelectedAfterLookup_none() {
         // :: Setup
+        DexCollectionType.setDexCollectionType(DexCollectionType.DexcomG5);
         PluggableCalibration.getCalibrationPluginFromPreferences();
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, true);
+        DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
 
         // :: Act
         CalibrationAbstract plugin = PluggableCalibration.getCalibrationPluginFromPreferences();
@@ -68,22 +64,11 @@ public class PluggableCalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(plugin).isNull();
     }
 
-    /** With Li3 calibration off, the chosen plugin is used as before. */
-    @Test
-    public void plugin_li3CalibrationOff_chosenPlugin() {
-        // :: Act
-        CalibrationAbstract plugin = PluggableCalibration.getCalibrationPluginFromPreferences();
-
-        // :: Verify
-        assertThat(plugin).isInstanceOf(FixedSlopeExample.class);
-    }
-
-    /** Another collector keeps the chosen plugin, whatever the Li3 setting says. */
+    /** Another collector keeps the chosen plugin. */
     @Test
     public void plugin_otherCollector_chosenPlugin() {
         // :: Setup
         DexCollectionType.setDexCollectionType(DexCollectionType.DexcomG5);
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, true);
 
         // :: Act
         CalibrationAbstract plugin = PluggableCalibration.getCalibrationPluginFromPreferences();

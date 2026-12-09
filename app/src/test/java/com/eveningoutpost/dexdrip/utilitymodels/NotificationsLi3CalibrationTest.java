@@ -12,7 +12,6 @@ import android.content.Intent;
 import androidx.preference.PreferenceManager;
 
 import com.eveningoutpost.dexdrip.RobolectricTestWithConfig;
-import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
 import com.eveningoutpost.dexdrip.models.BgReading;
 import com.eveningoutpost.dexdrip.models.Calibration;
 import com.eveningoutpost.dexdrip.models.JoH;
@@ -29,8 +28,8 @@ import org.robolectric.RuntimeEnvironment;
 import java.util.UUID;
 
 /**
- * Tests for the calibration reminders {@link Notifications} raises for a Li3 sensor. With calibration not allowed,
- * Li3 is not calibrated, so no reminder is raised even when calibrations from before are still stored.
+ * Tests for the calibration reminders {@link Notifications} raises for a Li3 sensor. Li3 starts calibrated, so a
+ * sensor that has not been calibrated twice is never asked for a finger-stick.
  *
  * @author Asbjørn Aarrestad - 2026-12-08
  */
@@ -39,6 +38,7 @@ public class NotificationsLi3CalibrationTest extends RobolectricTestWithConfig {
     private static final String CALIBRATION_NOTIFICATIONS = "calibration_notifications";
     private static final String REMINDER_RATE_LIMIT = "calibration-request-notification";
     private static final int CALIBRATION_NOTIFICATION_ID = 2;
+    private static final int EXTRA_CALIBRATION_NOTIFICATION_ID = 4;
 
     private long now;
 
@@ -59,15 +59,14 @@ public class NotificationsLi3CalibrationTest extends RobolectricTestWithConfig {
     public void tearDown() {
         PreferenceManager.getDefaultSharedPreferences(RuntimeEnvironment.application)
                 .edit().remove(CALIBRATION_NOTIFICATIONS).commit();
-        Pref.removeItem(Li3Store.PREF_CALIBRATION);
         Pref.removeItem(DexCollectionType.DEX_COLLECTION_METHOD);
         JoH.clearRatelimit(REMINDER_RATE_LIMIT);
         clearStoredData();
     }
 
-    /** With calibration on and two finger-sticks stored, the reminder is raised as for other collectors. */
+    /** With two finger-sticks stored, the reminder is raised as for other collectors. */
     @Test
-    public void reminder_li3CalibrationOn_raised() {
+    public void reminder_li3CalibratedTwice_raised() {
         // :: Setup
         calibratedTwice();
 
@@ -78,28 +77,40 @@ public class NotificationsLi3CalibrationTest extends RobolectricTestWithConfig {
         assertThat(notificationManager().getNotification(CALIBRATION_NOTIFICATION_ID)).isNotNull();
     }
 
-    /**
-     * With calibration turned off where the settings screen could not start fresh, as when settings are loaded from a
-     * file, the stored finger-sticks raise no reminder.
-     */
+    /** A Li3 sensor that was never calibrated is not asked for a finger-stick. */
     @Test
-    public void reminder_li3CalibrationOff_notRaised() {
+    public void reminder_li3NoCalibration_notRaised() {
         // :: Setup
-        calibratedTwice();
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, false);
+        readings();
 
         // :: Act
         runNotifications();
 
         // :: Verify
         assertThat(notificationManager().getNotification(CALIBRATION_NOTIFICATION_ID)).isNull();
+        assertThat(notificationManager().getNotification(EXTRA_CALIBRATION_NOTIFICATION_ID)).isNull();
+    }
+
+    /** A Li3 sensor calibrated once is not asked for a second finger-stick. */
+    @Test
+    public void reminder_li3CalibratedOnce_notRaised() {
+        // :: Setup
+        readings();
+        Calibration.create(105, RuntimeEnvironment.application);
+        JoH.clearRatelimit(REMINDER_RATE_LIMIT);
+
+        // :: Act
+        runNotifications();
+
+        // :: Verify
+        assertThat(notificationManager().getNotification(CALIBRATION_NOTIFICATION_ID)).isNull();
+        assertThat(notificationManager().getNotification(EXTRA_CALIBRATION_NOTIFICATION_ID)).isNull();
     }
 
     // ================================================================================================================
 
-    /** Three flat readings with a raw value and two finger-sticks, so a reminder is due right away. */
-    private void calibratedTwice() {
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, true);
+    /** Three flat readings with a raw value, as Li3 stores them, and no reminder held back by the rate limit. */
+    private void readings() {
         for (int minutesAgo = 10; minutesAgo >= 0; minutesAgo -= 5) {
             BgReading reading = BgReading.bgReadingInsertFromGluPro(100, now - minutesAgo * MINUTE_IN_MS, "Li3");
             reading.raw_data = 100;
@@ -107,6 +118,12 @@ public class NotificationsLi3CalibrationTest extends RobolectricTestWithConfig {
             reading.age_adjusted_raw_value = 100;
             reading.save();
         }
+        JoH.clearRatelimit(REMINDER_RATE_LIMIT);
+    }
+
+    /** Three flat readings with a raw value and two finger-sticks, so a reminder is due right away. */
+    private void calibratedTwice() {
+        readings();
         Calibration.create(105, RuntimeEnvironment.application);
         Calibration.create(105, RuntimeEnvironment.application);
         JoH.clearRatelimit(REMINDER_RATE_LIMIT);

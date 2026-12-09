@@ -115,9 +115,9 @@ public class PluggableCalibration {
     }
 
     // get calibration plugin instance from preference setting
-    // none while Li3 is calibrated with finger-sticks: a plugin's own slope and intercept would get past the Li3 limits
+    // none while Li3 is the collector: a plugin's own slope and intercept would get past the Li3 limits
     public static synchronized CalibrationAbstract getCalibrationPluginFromPreferences() {
-        if (Li3Store.usesCalibration()) {
+        if (Li3Store.isCollector()) {
             return null;
         }
         if (current_plugin_cache == null) {

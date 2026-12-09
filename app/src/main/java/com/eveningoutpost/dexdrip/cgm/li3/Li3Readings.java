@@ -246,17 +246,17 @@ public final class Li3Readings {
     }
 
     /**
-     * Stores one value, or returns the reading already stored within a minute of its time. With calibration off the
-     * reading is the sensor's value, as before. With it on the value is also kept as the raw value, so a finger-stick
-     * can be compared with it, and once there is a valid calibration the reading goes through it. {@link #refusal}
-     * has already kept the value inside the range the shared insert would accept. A marker is never calibrated, also
-     * when smoothing has moved the value off it: a calibration must not move LO or HI off the alarm limits.
+     * Stores one value, or returns the reading already stored within a minute of its time. The value is also kept as
+     * the raw value, so a finger-stick can be compared with it, and once there is a valid calibration the reading goes
+     * through it. Until then the reading is the sensor's value, as before. {@link #refusal} has already kept the value
+     * inside the range the shared insert would accept. A marker is never calibrated, also when smoothing has moved the
+     * value off it: a calibration must not move LO or HI off the alarm limits.
      *
      * @param quick history: skip the per-reading work a live reading gets
      * @return the stored reading, or null when none was saved
      */
     private BgReading store(double value, boolean marker, long timestamp, boolean quick) {
-        if (!Li3Store.usesCalibration() || marker) {
+        if (!Li3Store.isCollector() || marker) {
             return BgReading.bgReadingInsertFromGluPro(value, timestamp, SOURCE);
         }
         BgReading existing = BgReading.getForPreciseTimestamp(timestamp, MINUTE_IN_MS);

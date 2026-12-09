@@ -7,9 +7,7 @@ import static com.eveningoutpost.dexdrip.utilitymodels.Constants.MINUTE_IN_MS;
 
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 
-import com.eveningoutpost.dexdrip.models.Calibration;
 import com.eveningoutpost.dexdrip.models.Sensor;
 import com.eveningoutpost.dexdrip.models.UserError;
 import com.eveningoutpost.dexdrip.utilitymodels.PersistentStore;
@@ -37,7 +35,6 @@ public final class Li3Store {
     public static final String PREF_ACCOUNT_ID = "li3_account_id";
     public static final String PREF_FOLD = "li3_fold";
     public static final String PREF_SMOOTHING = "li3_smoothing";
-    public static final String PREF_CALIBRATION = "li3_calibration";
 
     private static final String STATE_KEY = "li3-sensor-state";
     private static final String RECORD_SERIAL_KEY = "li3-record-serial";
@@ -52,21 +49,6 @@ public final class Li3Store {
     public static boolean isCollector() {
         return DexCollectionType.getDexCollectionType() == DexCollectionType.Li3;
     }
-
-    /** True when Li3 is the selected collector and the user allows finger-stick calibration. */
-    public static boolean usesCalibration() {
-        return isCollector() && Pref.getBooleanDefaultFalse(PREF_CALIBRATION);
-    }
-
-    /**
-     * Turning finger-stick calibration off or on starts fresh: the calibrations made before are not used again.
-     * Registered while the settings screen is open.
-     */
-    public static final SharedPreferences.OnSharedPreferenceChangeListener prefListener = (prefs, key) -> {
-        if (PREF_CALIBRATION.equals(key) && isCollector() && Calibration.lastValid() != null) {
-            Calibration.invalidateAllForSensor();
-        }
-    };
 
     public static String accountId() {
         return Pref.getString(PREF_ACCOUNT_ID, "").trim();

@@ -8,7 +8,6 @@ import android.content.Intent;
 
 import androidx.preference.PreferenceManager;
 
-import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
 import com.eveningoutpost.dexdrip.models.BgReading;
 import com.eveningoutpost.dexdrip.models.Calibration;
 import com.eveningoutpost.dexdrip.models.JoH;
@@ -25,7 +24,7 @@ import java.util.List;
 
 /**
  * Tests for the calibration entry {@link NavDrawerBuilder} offers before a sensor has two calibrations. Li3 starts
- * calibrated, so with calibration allowed it is offered one finger-stick, never the two-finger-stick start, once three
+ * calibrated, so it is offered one finger-stick, never the two-finger-stick start, once three
  * readings in a row carry a raw value.
  *
  * @author Asbjørn Aarrestad - 2026-12-08
@@ -48,19 +47,17 @@ public class NavDrawerBuilderLi3Test extends RobolectricTestWithConfig {
 
     @After
     public void tearDown() {
-        Pref.removeItem(Li3Store.PREF_CALIBRATION);
         Pref.removeItem(DexCollectionType.DEX_COLLECTION_METHOD);
         Pref.removeItem("bypass_calibration_quality_check");
         PreferenceManager.getDefaultSharedPreferences(xdrip.getAppContext()).edit().clear().commit();
         clearStoredData();
     }
 
-    /** With calibration allowed, a Li3 sensor without calibrations is offered one finger-stick. */
+    /** A Li3 sensor without calibrations is offered one finger-stick. */
     @Test
-    public void options_li3CalibrationOn_addCalibration() {
+    public void options_li3NoCalibration_addCalibration() {
         // :: Setup
         DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, true);
         readings();
 
         // :: Act
@@ -76,7 +73,6 @@ public class NavDrawerBuilderLi3Test extends RobolectricTestWithConfig {
     public void options_li3TwoReadings_noAddCalibration() {
         // :: Setup
         DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, true);
         reading(5);
         reading(0);
 
@@ -88,14 +84,13 @@ public class NavDrawerBuilderLi3Test extends RobolectricTestWithConfig {
     }
 
     /**
-     * A reading stored before calibration was allowed has no raw value. Until three readings in a row have one, Li3 is
+     * A reading an earlier xDrip stored has no raw value. Until three readings in a row have one, Li3 is
      * not offered calibration.
      */
     @Test
     public void options_li3ReadingWithoutRaw_noAddCalibration() {
         // :: Setup
         DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, true);
         BgReading.bgReadingInsertFromGluPro(110, now - 10 * MINUTE_IN_MS, "Li3");
         reading(5);
         reading(0);
@@ -107,45 +102,11 @@ public class NavDrawerBuilderLi3Test extends RobolectricTestWithConfig {
         assertThat(targets).doesNotContain(AddCalibration.class.getName());
     }
 
-    /** With calibration not allowed, a Li3 sensor is offered no calibration at all. */
+    /** A calibrated Li3 sensor shows the calibration graph. */
     @Test
-    public void options_li3CalibrationOff_noCalibrationEntry() {
+    public void options_li3Calibrated_calibrationGraph() {
         // :: Setup
         DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
-        readings();
-
-        // :: Act
-        List<String> targets = targetClasses(new NavDrawerBuilder(xdrip.getAppContext()));
-
-        // :: Verify
-        assertThat(targets).containsNoneOf(AddCalibration.class.getName(),
-                DoubleCalibrationActivity.class.getName(), CalibrationOverride.class.getName());
-    }
-
-    /** With calibration turned off, a Li3 sensor that was calibrated before shows no calibration graph. */
-    @Test
-    public void options_li3CalibratedThenOff_noCalibrationGraph() {
-        // :: Setup
-        DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, true);
-        readings();
-        Calibration.create(125, xdrip.getAppContext());
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, false);
-
-        // :: Act
-        List<String> targets = targetClasses(new NavDrawerBuilder(xdrip.getAppContext()));
-
-        // :: Verify
-        assertThat(Calibration.lastValid()).isNotNull();
-        assertThat(targets).doesNotContain(CalibrationGraph.class.getName());
-    }
-
-    /** With calibration on, a calibrated Li3 sensor shows the calibration graph. */
-    @Test
-    public void options_li3CalibratedOn_calibrationGraph() {
-        // :: Setup
-        DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
-        Pref.setBoolean(Li3Store.PREF_CALIBRATION, true);
         readings();
         Calibration.create(125, xdrip.getAppContext());
 
@@ -174,14 +135,14 @@ public class NavDrawerBuilderLi3Test extends RobolectricTestWithConfig {
 
     // ================================================================================================================
 
-    /** Three readings with a raw value, five minutes apart, as Li3 stores them with calibration allowed. */
+    /** Three readings with a raw value, five minutes apart, as Li3 stores them. */
     private void readings() {
         for (int minutesAgo = 10; minutesAgo >= 0; minutesAgo -= 5) {
             reading(minutesAgo);
         }
     }
 
-    /** One reading with a raw value, as Li3 stores it with calibration allowed. */
+    /** One reading with a raw value, as Li3 stores it. */
     private void reading(int minutesAgo) {
         double value = 120 - minutesAgo;
         BgReading reading = BgReading.bgReadingInsertFromGluPro(value, now - minutesAgo * MINUTE_IN_MS, "Li3");
