@@ -700,6 +700,7 @@ public class Calibration extends Model {
                     }
 
                     calibration.save();
+                    if (Li3Store.isCollector()) Li3Store.ownCalibration(calibration.uuid);
 
                     final Calibration previousCalibration = bgReading.calibration;
                     final boolean previousFlag = bgReading.calibration_flag;
@@ -837,6 +838,20 @@ public class Calibration extends Model {
                 calibrations = allForSensorLimited(5);
                 if (calibrations.size() > ccount) {
                     Home.toaststaticnext("Calibrated using data beyond last 4 days");
+                }
+            }
+            if (sParams instanceof Li3Parameters) {
+                // Li3 fits only the finger-sticks it was given, never those another data source left on the sensor
+                final List<Calibration> own = new ArrayList<>();
+                for (Calibration calibration : calibrations) {
+                    if (Li3Store.ownsCalibration(calibration.uuid)) own.add(calibration);
+                }
+                calibrations = own;
+                final Calibration newest = Calibration.last();
+                if (newest != null && !Li3Store.ownsCalibration(newest.uuid)) {
+                    // The fit below writes to the newest calibration; never to one that Li3 did not make
+                    Log.uel(TAG, "Calibration not used: the newest calibration on the sensor was not made for Li3");
+                    return false;
                 }
             }
             ActiveAndroid.clearCache();
@@ -1056,7 +1071,7 @@ public class Calibration extends Model {
         }
 
         if (Li3Store.isCollector() && lastValidForLi3() == null) {
-            Log.d(TAG, "History Rewrite: no calibration within the Li3 limits, Li3 readings keep the sensor's value");
+            Log.d(TAG, "History Rewrite: no Li3 calibration in limits, Li3 readings keep the sensor's value");
             return;
         }
 
@@ -1374,12 +1389,14 @@ public class Calibration extends Model {
     }
 
     /**
-     * The latest valid calibration when it is within the Li3 limits, else null. A calibration made while another data
-     * source fed the same xDrip sensor can be outside them; Li3 then shows the sensor's value instead of applying it.
+     * The latest valid calibration when Li3 made it and it is within the Li3 limits, else null. A calibration made
+     * while another data source fed the same xDrip sensor was not meant for Li3, even within the limits; Li3 then shows
+     * the sensor's value instead of applying it.
      */
     public static Calibration lastValidForLi3() {
         final Calibration calibration = lastValid();
         if (calibration == null
+                || !Li3Store.ownsCalibration(calibration.uuid)
                 || !Li3Parameters.acceptsSlope(calibration.slope)
                 || !new Li3Parameters().acceptsIntercept(calibration.intercept)) {
             return null;

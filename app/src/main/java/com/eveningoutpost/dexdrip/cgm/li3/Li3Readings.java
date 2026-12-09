@@ -248,10 +248,10 @@ public final class Li3Readings {
     /**
      * Stores one value, or returns the reading already stored within a minute of its time. The value is also kept as
      * the raw value, so a finger-stick can be compared with it, and once there is a valid calibration the reading goes
-     * through it. Until then, or when the calibration is outside the Li3 limits, the reading is the sensor's value.
-     * {@link #refusal} has already kept the value inside the range the shared insert would accept. A marker is never
-     * calibrated, also when smoothing has moved the value off it: a calibration must not move LO or HI off the alarm
-     * limits.
+     * through it. Until then, or when the calibration was not made for Li3 or is outside the Li3 limits, the reading is
+     * the sensor's value. {@link #refusal} has already kept the value inside the range the shared insert would accept.
+     * A marker is never calibrated, also when smoothing has moved the value off it: a calibration must not move LO or
+     * HI off the alarm limits.
      *
      * @param quick history: skip the per-reading work a live reading gets
      * @return the stored reading, or null when none was saved

@@ -1143,6 +1143,28 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
     }
 
     /**
+     * A calibration made under the fake source on Li3's own xDrip sensor is not used by Li3, also when it is within
+     * the Li3 limits: it was not made for Li3, so the reading keeps the sensor's value.
+     */
+    @Test
+    public void onRealtime_fakeSourceCalibratedWithinLimits_factoryValue() {
+        // :: Setup
+        fakeSourceCalibratedAt150();
+        Calibration fake = Calibration.lastValid();
+        fake.slope = 1;
+        fake.intercept = 5;
+        fake.save();
+        li3Collector();
+        Li3Store.ensureSensor(state);
+
+        // :: Act
+        readings.onRealtime(reading(1010, 120), now);
+
+        // :: Verify
+        assertThat(storedAt(1010).calculated_value).isEqualTo(120.0);
+    }
+
+    /**
      * A Li3 finger-stick taken while glucose changes fast is kept but not valid. The fake source's calibration on the
      * same xDrip sensor, outside the Li3 limits, is then the latest valid one; it must not rewrite the Li3 reading.
      */

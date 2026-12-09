@@ -39,6 +39,7 @@ public final class Li3Store {
     private static final String STATE_KEY = "li3-sensor-state";
     private static final String RECORD_SERIAL_KEY = "li3-record-serial";
     private static final String RECORD_UUID_KEY = "li3-record-uuid";
+    private static final String OWN_CALIBRATIONS_KEY = "li3-own-calibrations";
 
     private static final long DEFAULT_WEAR_MS = Lifecycle.DEFAULT_WEAR_MINUTES * MINUTE_IN_MS;
 
@@ -148,8 +149,24 @@ public final class Li3Store {
         Sensor sensor = Sensor.create(start);
         PersistentStore.setString(RECORD_SERIAL_KEY, state.serial());
         PersistentStore.setString(RECORD_UUID_KEY, sensor.uuid);
+        PersistentStore.removeItem(OWN_CALIBRATIONS_KEY);
         UserError.Log.uel(TAG, "Started xDrip sensor for Li3 " + state.serial() + " at "
                 + dateTimeText(sensor.started_at));
+    }
+
+    /** Marks a calibration as made for this Li3, so Li3 may use it. */
+    public static synchronized void ownCalibration(String uuid) {
+        String owned = PersistentStore.getString(OWN_CALIBRATIONS_KEY, "");
+        PersistentStore.setString(OWN_CALIBRATIONS_KEY, owned.isEmpty() ? uuid : owned + "," + uuid);
+    }
+
+    /**
+     * True when the calibration was made for this Li3. A calibration made while another data source fed the same
+     * xDrip sensor, or brought in by a sync, was not, and Li3 never uses it.
+     */
+    public static synchronized boolean ownsCalibration(String uuid) {
+        return uuid != null && Arrays.asList(PersistentStore.getString(OWN_CALIBRATIONS_KEY, "").split(","))
+                .contains(uuid);
     }
 
     /** Opens the Li3 screen, from anywhere in the app. */

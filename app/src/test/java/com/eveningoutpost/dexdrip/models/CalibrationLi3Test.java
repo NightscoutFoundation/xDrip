@@ -12,6 +12,7 @@ import com.activeandroid.query.Delete;
 import com.activeandroid.query.Select;
 import com.eveningoutpost.dexdrip.R;
 import com.eveningoutpost.dexdrip.RobolectricTestWithConfig;
+import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
 import com.eveningoutpost.dexdrip.utilitymodels.UploaderQueue;
 import com.eveningoutpost.dexdrip.utils.DexCollectionType;
@@ -784,6 +785,37 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(calibration).isNull();
     }
 
+    /**
+     * A calibration within the Li3 limits that Li3 did not make, as another data source or a sync can leave on the
+     * sensor, is not applied by Li3.
+     */
+    @Test
+    public void lastValidForLi3_otherSourceWithinLimits_null() {
+        // :: Setup
+        otherSourceCalibration(110, 100, now - 5 * MINUTE_IN_MS);
+
+        // :: Act
+        Calibration calibration = Calibration.lastValidForLi3();
+
+        // :: Verify
+        assertThat(calibration).isNull();
+    }
+
+    /** A calibration from another source after Li3's own is the latest; Li3 then applies neither. */
+    @Test
+    public void lastValidForLi3_otherSourceAfterLi3_null() {
+        // :: Setup
+        reading(100, 10);
+        Calibration.create(110, context);
+        otherSourceCalibration(105, 100, JoH.tsl() + MINUTE_IN_MS);
+
+        // :: Act
+        Calibration calibration = Calibration.lastValidForLi3();
+
+        // :: Verify
+        assertThat(calibration).isNull();
+    }
+
     /** Without any calibration there is nothing for Li3 to apply. */
     @Test
     public void lastValidForLi3_none_null() {
@@ -794,12 +826,92 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(calibration).isNull();
     }
 
+    // ============================================= Calibration Li3 fit =============================================
+
+    /**
+     * A calibration from another source on the sensor does not take part in the Li3 fit: the first Li3 finger-stick
+     * gives slope 1 and its own offset, as when it is alone.
+     */
+    @Test
+    public void create_li3WithOtherSourceCalibration_fitsOnlyLi3() {
+        // :: Setup
+        otherSourceCalibration(124, 120, now - 3 * HOUR_IN_MS);
+        reading(200, 0);
+
+        // :: Act
+        Calibration result = Calibration.create(205, context);
+
+        // :: Verify
+        assertThat(result.slope).isEqualTo(1.0);
+        assertThat(result.intercept).isWithin(0.01).of(5.0);
+    }
+
+    /**
+     * A Li3 finger-stick while a newer calibration from another source is on the sensor, as a clock change can leave
+     * it, is refused instead of being kept without a fit.
+     */
+    @Test
+    public void create_li3WithNewerOtherSource_refused() {
+        // :: Setup
+        otherSourceCalibration(105, 100, JoH.tsl() + MINUTE_IN_MS);
+        reading(100, 0);
+
+        // :: Act
+        Calibration result = Calibration.create(110, context);
+
+        // :: Verify
+        assertThat(result).isNull();
+        assertThat(Calibration.takeRefusalMessage()).isNotNull();
+    }
+
+    /**
+     * A new raw value for Li3's own finger-stick refits Li3's calibrations only: a newer calibration from another
+     * source keeps its slope.
+     */
+    @Test
+    public void rawValueOverride_li3WithNewerOtherSource_otherSourceKept() {
+        // :: Setup
+        reading(100, 10);
+        Calibration own = Calibration.create(110, context);
+        Calibration other = otherSourceCalibration(105, 100, JoH.tsl() + MINUTE_IN_MS);
+        other.slope = 1.02;
+        other.save();
+
+        // :: Act
+        own.rawValueOverride(98, context);
+
+        // :: Verify
+        assertThat(Calibration.byuuid(other.uuid).slope).isEqualTo(1.02);
+    }
+
     // ================================================================================================================
 
     /** One finger-stick 10 mg/dL above the sensor: slope 1, intercept 10. */
     private void calibrated() {
         reading(100, 0);
         Calibration.create(110, context);
+    }
+
+    /**
+     * A valid calibration on the current sensor that Li3 did not make: slope 1, finger-stick {@code bg} at
+     * {@code raw}, as another data source or a sync leaves it.
+     */
+    private Calibration otherSourceCalibration(double bg, double raw, long timestamp) {
+        Calibration calibration = new Calibration();
+        calibration.sensor = Sensor.currentSensor();
+        calibration.sensor_uuid = calibration.sensor.uuid;
+        calibration.uuid = UUID.randomUUID().toString();
+        calibration.timestamp = timestamp;
+        calibration.bg = bg;
+        calibration.raw_value = raw;
+        calibration.adjusted_raw_value = raw;
+        calibration.estimate_raw_at_time_of_calibration = raw;
+        calibration.slope = 1;
+        calibration.intercept = bg - raw;
+        calibration.slope_confidence = 0.5;
+        calibration.sensor_confidence = 1;
+        calibration.save();
+        return calibration;
     }
 
     /** Stores a reading that carries the sensor's value as its raw value, as Li3 stores it. */
