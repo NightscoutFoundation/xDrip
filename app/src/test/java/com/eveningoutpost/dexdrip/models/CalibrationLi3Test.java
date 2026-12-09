@@ -733,6 +733,67 @@ public class CalibrationLi3Test extends RobolectricTestWithConfig {
         assertThat(Calibration.lastValid().intercept).isEqualTo(35.0);
     }
 
+    // ============================================ Calibration Li3 applies ============================================
+
+    /** A calibration within the Li3 limits is the one Li3 applies. */
+    @Test
+    public void lastValidForLi3_withinLimits_returned() {
+        // :: Setup
+        calibrated();
+
+        // :: Act
+        Calibration calibration = Calibration.lastValidForLi3();
+
+        // :: Verify
+        assertThat(calibration).isNotNull();
+        assertThat(calibration.getId()).isEqualTo(Calibration.lastValid().getId());
+    }
+
+    /**
+     * A calibration on the sensor with an intercept above the Li3 limits, as another data source can leave it, is not
+     * applied by Li3.
+     */
+    @Test
+    public void lastValidForLi3_interceptOutside_null() {
+        // :: Setup
+        calibrated();
+        Calibration other = Calibration.lastValid();
+        other.intercept = 30;
+        other.save();
+
+        // :: Act
+        Calibration calibration = Calibration.lastValidForLi3();
+
+        // :: Verify
+        assertThat(calibration).isNull();
+    }
+
+    /** A calibration on the sensor with a slope above the Li3 limits is not applied by Li3. */
+    @Test
+    public void lastValidForLi3_slopeOutside_null() {
+        // :: Setup
+        calibrated();
+        Calibration other = Calibration.lastValid();
+        other.slope = 1.2;
+        other.save();
+
+        // :: Act
+        Calibration calibration = Calibration.lastValidForLi3();
+
+        // :: Verify
+        assertThat(calibration).isNull();
+    }
+
+    /** Without any calibration there is nothing for Li3 to apply. */
+    @Test
+    public void lastValidForLi3_none_null() {
+        // :: Act
+        Calibration calibration = Calibration.lastValidForLi3();
+
+        // :: Verify
+        assertThat(calibration).isNull();
+    }
+
     // ================================================================================================================
 
     /** One finger-stick 10 mg/dL above the sensor: slope 1, intercept 10. */

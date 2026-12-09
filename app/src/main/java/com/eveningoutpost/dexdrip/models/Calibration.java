@@ -1055,6 +1055,11 @@ public class Calibration extends Model {
             return;
         }
 
+        if (Li3Store.isCollector() && lastValidForLi3() == null) {
+            Log.d(TAG, "History Rewrite: no calibration within the Li3 limits, Li3 readings keep the sensor's value");
+            return;
+        }
+
         final List<BgReading> bgReadings = BgReading.latestUnCalculated(adjustCount);
         if (bgReadings == null) {
             Log.wtf(TAG, "bgReadings is null in adjustRecentBgReadings");
@@ -1366,6 +1371,20 @@ public class Calibration extends Model {
                 .where("intercept <= ?", CalibrationAbstract.getHighestSaneIntercept())
                 .orderBy("timestamp desc")
                 .executeSingle();
+    }
+
+    /**
+     * The latest valid calibration when it is within the Li3 limits, else null. A calibration made while another data
+     * source fed the same xDrip sensor can be outside them; Li3 then shows the sensor's value instead of applying it.
+     */
+    public static Calibration lastValidForLi3() {
+        final Calibration calibration = lastValid();
+        if (calibration == null
+                || !Li3Parameters.acceptsSlope(calibration.slope)
+                || !new Li3Parameters().acceptsIntercept(calibration.intercept)) {
+            return null;
+        }
+        return calibration;
     }
 
     public static Calibration first() {

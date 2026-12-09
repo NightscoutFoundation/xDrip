@@ -2,6 +2,7 @@ package com.eveningoutpost.dexdrip.cgm.li3;
 
 import static com.eveningoutpost.dexdrip.models.JoH.tsl;
 import static com.eveningoutpost.dexdrip.utilitymodels.Constants.DAY_IN_MS;
+import static com.eveningoutpost.dexdrip.utilitymodels.Constants.HOUR_IN_MS;
 import static com.eveningoutpost.dexdrip.utilitymodels.Constants.MINUTE_IN_MS;
 import static com.google.common.truth.Truth.assertThat;
 
@@ -22,6 +23,7 @@ import org.junit.Test;
 import org.robolectric.RuntimeEnvironment;
 
 import java.util.List;
+import java.util.UUID;
 
 import xrwd.li3.Li3SensorState;
 import xrwd.li3.data.HistoricalPage;
@@ -1100,12 +1102,98 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         assertThat(storedAt(995).calculated_value).isWithin(0.01).of(113.0);
     }
 
+    /**
+     * A calibration made under the fake source before Li3 took over stays with the fake source's xDrip sensor: Li3
+     * starts its own sensor and shows the sensor's value.
+     */
+    @Test
+    public void onRealtime_fakeSourceCalibratedBeforeLi3_factoryValue() {
+        // :: Setup
+        Li3Store.forgetSensor();
+        Sensor.create(now - 2 * HOUR_IN_MS);
+        fakeSourceCalibratedAt150();
+        li3Collector();
+        Li3Store.saveState(state);
+        Li3Store.ensureSensor(state);
+
+        // :: Act
+        readings.onRealtime(reading(1010, 120), now);
+
+        // :: Verify
+        assertThat(storedAt(1010).calculated_value).isEqualTo(120.0);
+        assertThat(Calibration.allForSensor()).isEmpty();
+    }
+
+    /**
+     * A calibration made under the fake source on Li3's own xDrip sensor is outside the Li3 limits, so Li3 does not
+     * use it when it takes over again: the reading keeps the sensor's value.
+     */
+    @Test
+    public void onRealtime_fakeSourceCalibratedOnLi3Sensor_factoryValue() {
+        // :: Setup
+        fakeSourceCalibratedAt150();
+        li3Collector();
+        Li3Store.ensureSensor(state);
+
+        // :: Act
+        readings.onRealtime(reading(1010, 120), now);
+
+        // :: Verify
+        assertThat(storedAt(1010).calculated_value).isEqualTo(120.0);
+    }
+
+    /**
+     * A Li3 finger-stick taken while glucose changes fast is kept but not valid. The fake source's calibration on the
+     * same xDrip sensor, outside the Li3 limits, is then the latest valid one; it must not rewrite the Li3 reading.
+     */
+    @Test
+    public void fingerStick_notValidWithFakeSourceCalibration_readingKeepsSensorValue() {
+        // :: Setup
+        fakeSourceCalibratedAt150();
+        li3Collector();
+        Li3Store.ensureSensor(state);
+        readings.onRealtime(reading(1010, 200), now);
+
+        // :: Act
+        Calibration.create(205, RuntimeEnvironment.application);
+
+        // :: Verify
+        assertThat(Calibration.last().bg).isEqualTo(205.0);
+        assertThat(Calibration.last().isValid()).isFalse();
+        assertThat(storedAt(1010).calculated_value).isEqualTo(200.0);
+    }
+
     // ==================================================== helpers ====================================================
 
     private static void li3Collector() {
         DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
     }
 
+
+    /**
+     * Three fake-source readings with raw 120 on the current xDrip sensor, then its initial calibration at 150: an
+     * offset of 30 mg/dL, outside the Li3 limits. The readings are stored as the fake source stores them before any
+     * calibration; creating them through BgReading.create trips an assertion that only test runs enable.
+     */
+    private void fakeSourceCalibratedAt150() {
+        DexCollectionType.setDexCollectionType(DexCollectionType.Mock);
+        Pref.setBoolean("bypass_calibration_quality_check", true);
+        Sensor sensor = Sensor.currentSensor();
+        for (int minutesAgo = 14; minutesAgo >= 4; minutesAgo -= 5) {
+            BgReading bgr = new BgReading();
+            bgr.sensor = sensor;
+            bgr.sensor_uuid = sensor.uuid;
+            bgr.uuid = UUID.randomUUID().toString();
+            bgr.timestamp = now - minutesAgo * MINUTE_IN_MS;
+            bgr.time_since_sensor_started = bgr.timestamp - sensor.started_at;
+            bgr.raw_data = 120;
+            bgr.filtered_data = 120;
+            bgr.age_adjusted_raw_value = 120;
+            bgr.save();
+        }
+        Calibration.initialCalibration(150, 150, RuntimeEnvironment.application);
+        assertThat(Calibration.lastValid()).isNotNull();
+    }
 
     /** Readings for a sensor taken over without a scan, so no warm-up or wear is stored for it. */
     private Li3Readings readingsWithoutCycle(long activationMs) {
