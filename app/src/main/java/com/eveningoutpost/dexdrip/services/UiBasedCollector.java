@@ -2,6 +2,7 @@ package com.eveningoutpost.dexdrip.services;
 
 import static com.eveningoutpost.dexdrip.cgm.dex.ClassifierAction.lastReadingTimestamp;
 import static com.eveningoutpost.dexdrip.models.JoH.msSince;
+import static com.eveningoutpost.dexdrip.utilitymodels.Constants.UNIT_DEDUCTION_THRESHOLD;
 import static com.eveningoutpost.dexdrip.utils.DexCollectionType.UiBased;
 import static com.eveningoutpost.dexdrip.utils.DexCollectionType.getDexCollectionType;
 import static com.eveningoutpost.dexdrip.xdrip.gs;
@@ -11,7 +12,6 @@ import android.app.Notification;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.os.Build;
 import android.os.IBinder;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
@@ -27,7 +27,6 @@ import androidx.annotation.VisibleForTesting;
 
 import com.eveningoutpost.dexdrip.BestGlucose;
 import com.eveningoutpost.dexdrip.R;
-import com.eveningoutpost.dexdrip.alert.Persist;
 import com.eveningoutpost.dexdrip.cgm.dex.BlueTails;
 import com.eveningoutpost.dexdrip.models.BgReading;
 import com.eveningoutpost.dexdrip.models.JoH;
@@ -110,12 +109,14 @@ public class UiBasedCollector extends NotificationListenerService {
         coOptedPackages.add("com.ottai.seas");
         coOptedPackages.add("com.microtech.aidexx"); //for microtech china version
         coOptedPackages.add("com.sisensing.eco"); //for SiSensing Eco China version
+        coOptedPackages.add("com.sisensing.companion.seas");
         coOptedPackages.add("com.ottai.tag"); // //for ottai china version
         coOptedPackages.add("com.senseonics.eversense365.us");
         coOptedPackages.add("com.kakaohealthcare.pasta"); // A Health app for sensors that we already collect from
         coOptedPackages.add("com.sinocare.cgm.ce");
         coOptedPackages.add("com.sinocare.ican.health.ce");
         coOptedPackages.add("com.sinocare.ican.health.ru");
+        coOptedPackages.add("com.sino.care");
         coOptedPackages.add("com.suswel.ai");
         coOptedPackages.add("com.glucotech.app.android");
         coOptedPackages.add("com.diabeloop.dblg2");
@@ -136,12 +137,14 @@ public class UiBasedCollector extends NotificationListenerService {
         coOptedPackagesAll.add("com.ottai.seas");
         coOptedPackagesAll.add("com.microtech.aidexx"); //for microtech china version
         coOptedPackagesAll.add("com.sisensing.eco"); //for SiSensing Eco China version
+        coOptedPackagesAll.add("com.sisensing.companion.seas");
         coOptedPackagesAll.add("com.ottai.tag"); // //for ottai china version
         coOptedPackagesAll.add("com.senseonics.eversense365.us");
         coOptedPackagesAll.add("com.kakaohealthcare.pasta"); // Experiment
         coOptedPackagesAll.add("com.sinocare.cgm.ce");
         coOptedPackagesAll.add("com.sinocare.ican.health.ce");
         coOptedPackagesAll.add("com.sinocare.ican.health.ru");
+        coOptedPackagesAll.add("com.sino.care");
         coOptedPackagesAll.add("com.suswel.ai");
         coOptedPackagesAll.add("com.glucotech.app.android");
         coOptedPackagesAll.add("com.diabeloop.dblg2");
@@ -152,10 +155,17 @@ public class UiBasedCollector extends NotificationListenerService {
         // The IoB value should be captured into the first match group.
         // English localization of the Omnipod 5 App
         companionAppIoBRegexes.add(Pattern.compile("IOB: ([\\d\\.,]+) U"));
-        // MiniMed Mobile (EU): "Active Insulin" label and "1.234 U" value in separate TextViews
-        companionAppIoBRegexes.add(Pattern.compile("^([\\d\\.]+) U$"));
-        // MiniMed Mobile (EU): "Aktives Insulin" label and "1,234 IE" value in separate TextViews
-        companionAppIoBRegexes.add(Pattern.compile("^([\\d\\,]+) IE$"));
+
+        // MiniMed Mobile (EU): All locales handled
+        // ("Active Insulin" label and "1.234 U" are separate TextViews)
+        val numberPattern = "\\p{Nd}+[.,\u066B]\\p{Nd}+";  // Any unicode digits separated by dot, comma, or Arabic "٫"
+        val suffixPattern = String.join("|",
+            " U", " IE", " J", " E", " e", " j", " Ü", " единици",  // Space before unit (most locales)
+            "U",                                                    // No space before unit (ko, zh)
+            " j\\.", " Ед\\.", " Од\\.",                            // Dot after unit (sk, ru, uk)
+            " \u05D9\u05D7'",                                       // Hebrew: יח'
+            " \u0648");                                             // Arabic: و
+        companionAppIoBRegexes.add(Pattern.compile("^(" + numberPattern + ")(" + suffixPattern + ")$"));
     }
 
     @Override
@@ -268,10 +278,8 @@ public class UiBasedCollector extends NotificationListenerService {
         }
         JoH.dumpBundle(notification.extras, TAG);
         if (notification.contentView != null) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val cid = notification.getChannelId();
-                UserError.Log.d(TAG, "Channel ID: " + cid);
-            }
+            val cid = notification.getChannelId();
+            UserError.Log.d(TAG, "Channel ID: " + cid);
             processRemote(notification.contentView);
         } else {
             int mgdl;
@@ -374,14 +382,31 @@ public class UiBasedCollector extends NotificationListenerService {
     int tryExtractString(final String text) {
         int mgdl = -1;
         try {
+            val lower = text != null ? text.toLowerCase() : "";
+            val textMmol = lower.contains("mmol");
+            val textMgdl = lower.contains("mg/d");
+
+            val explicitMmol = textMmol || (!textMgdl && packageNameContainsMmol(lastPackage));
+
             val ftext = filterString(text);
-            if (Unitized.usingMgDl()) {
-                mgdl = Integer.parseInt(ftext);
+
+            if (!textMgdl && isValidMmol(ftext)) {
+                // The notification does not contain mg/dL and there is a decimal point
+                val result = JoH.tolerantParseDouble(ftext, -1);
+                if (result != -1 && (explicitMmol || result < UNIT_DEDUCTION_THRESHOLD)) {
+                    // Either the package name or the notification indicates mmol or the value is less than the deduction threshold
+                    mgdl = (int) Math.round(Unitized.mgdlConvert(result));
+                }
             } else {
-                if (isValidMmol(ftext)) {
-                    val result = JoH.tolerantParseDouble(ftext, -1);
-                    if (result != -1) {
-                        mgdl = (int) Math.round(Unitized.mgdlConvert(result));
+                // Either the notification contains mg/dL or there is no decimal point
+                val parsed = JoH.tolerantParseInt(ftext, -1);
+                if (parsed != -1) {
+                    if (explicitMmol && parsed < UNIT_DEDUCTION_THRESHOLD) {
+                        // Either the package name or the notification indicates mmol and the value is less than the deduction threshold
+                        mgdl = (int) Math.round(Unitized.mgdlConvert(parsed));
+                    } else if (!explicitMmol && parsed > UNIT_DEDUCTION_THRESHOLD) {
+                        // Neither the package name nor the notification indicates mmol and the value is greater than the deduction threshold
+                        mgdl = parsed;
                     }
                 }
             }
@@ -389,6 +414,11 @@ public class UiBasedCollector extends NotificationListenerService {
             UserError.Log.d(TAG, "Got exception in tryExtractString: " + e);
         }
         return mgdl;
+    }
+
+    private static boolean packageNameContainsMmol(final String pkg) {
+        if (pkg == null) return false;
+        return pkg.toLowerCase().contains("mmol");
     }
 
     boolean handleNewValue(final int mgdl) {
@@ -514,7 +544,7 @@ public class UiBasedCollector extends NotificationListenerService {
     private static void enableNotificationService(final Activity activity) {
         if (!isNotificationServiceEnabled()) {
             JoH.show_ok_dialog(activity, gs(R.string.please_allow_permission),
-                    "Permission is needed to receive data from other applications. xDrip does not do anything beyond this scope. Please enable xDrip on the next screen",
+                    gs(R.string.notification_listener_permission_explanation),
                     () -> activity.startActivity(new Intent(ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         }
     }
