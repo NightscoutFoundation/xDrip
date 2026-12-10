@@ -381,6 +381,8 @@
     <string name="active_alert_snoozed_until">Active alert exists named \"%1$s\" Alert snoozed until %2$s (%3$s minutes left)</string>
     <string name="default_snooze">Default Snooze</string>
     <string name="until_you_reenable">Until you re-enable</string>
+    <string name="not_recommended">Not recommended</string>
+    <string name="confirm_indefinite_snooze_message">These alerts will remain disabled until you manually re-enable them.\n\nAre you sure?</string>
     <string name="set">Set</string>
     <string name="disable_low_alerts">Disable Low alerts</string>
     <string name="re_enable_low_alerts">Re-Enable Low Alerts</string>
