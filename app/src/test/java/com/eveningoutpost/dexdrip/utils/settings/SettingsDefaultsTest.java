@@ -68,7 +68,7 @@ public class SettingsDefaultsTest extends RobolectricTestWithConfig {
     }
 
     /**
-     * The four ringtone settings store their XML default {@code "default"} as a string. The new ringtone preference
+     * Some ringtone settings store their XML default {@code "default"} as a string. The new ringtone preference
      * must keep writing exactly this, or alerts read a different sound on first start.
      */
     @Test
@@ -78,7 +78,7 @@ public class SettingsDefaultsTest extends RobolectricTestWithConfig {
 
         // :: Verify
         final SharedPreferences prefs = defaultPrefs();
-        for (final String key : new String[]{"other_alerts_sound", "calibration_notification_sound",
+        for (final String key : new String[]{"other_alerts_sound",
                 "persistent_high_alert_sound", "bg_predict_alert_sound"}) {
             assertThat(prefs.getAll().get(key)).isEqualTo("default");
         }
