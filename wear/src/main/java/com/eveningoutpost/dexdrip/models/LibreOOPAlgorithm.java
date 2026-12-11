@@ -305,12 +305,14 @@ public class LibreOOPAlgorithm {
             case 0xc50930:
             case 0xc60931:
             case 0x7f0e31:
+            case 0x840e31:
             case 0x7f0e30:
+            case 0x840e30:
                 return SensorType.Libre2;
             case 0x700010:
                 return SensorType.LibreProH;
         }
-        Log.e(TAG, "Sensor type unknown, returning libre1 as failsafe");
+        Log.e(TAG, String.format("Sensor type unknown (SensorNum : 0x%06X), returning libre1 as failsafe", SensorNum));
         return SensorType.Libre1;
     }
 
