@@ -729,7 +729,7 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
     private synchronized void processFingerStickCalibration(final double glucosenumber, final double timeoffset, boolean dontask) {
         JoH.clearCache();
         UserError.Log.uel(TAG, "Processing Finger stick Calibration with values: glucose: " + glucosenumber + " timeoffset: " + timeoffset + " full auto: " + dontask);
-        if (DexCollectionType.isNoCalibration()) return; // no calibration for this data source (at least, not yet)
+        if (DexCollectionType.isNoCalibration() || !Calibration.acceptsFingerStickFromOtherSources()) return; // no calibration for this data source (at least, not yet), or not from here
         if (glucosenumber > 0) {
 
             if (timeoffset < 0) {
@@ -798,7 +798,7 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
             BloodTest.createFromCal(glucosenumber, timeoffset, "Manual Entry");
             GcmActivity.syncBloodTests();
             if (!Pref.getBooleanDefaultFalse("bluetooth_meter_for_calibrations_auto") // If automatic calibration is disabled
-                    && !DexCollectionType.isNoCalibration()) { // and the data source can be calibrated
+                    && !DexCollectionType.isNoCalibration() && Calibration.acceptsFingerStickFromOtherSources()) { // and the data source can be calibrated from here
                 if (calibration_type.equals("ask")) {
                     AlertDialog.Builder builder = new AlertDialog.Builder(this);
                     builder.setTitle(gs(R.string.use_bg_for_calibration));
