@@ -37,7 +37,7 @@ public final class RealtimeReading {
         return u16(0);
     }
 
-    /** @return mg/dL as the reader displays it (39 for LO, 501 for HI), or null when there is no value */
+    /** @return mg/dL as the sensor sent it, 501 for HI, or null when there is no value */
     public Integer mgdl() {
         return displayMgdl(u16(15));
     }
@@ -66,11 +66,9 @@ public final class RealtimeReading {
         return Arrays.copyOfRange(bytes, FAST_DATA_OFFSET, SIZE);
     }
 
+    /** A low value is kept as the sensor sent it; how to show it is xDrip's call. Anything over 501 is HI. */
     static Integer displayMgdl(int raw) {
-        if (raw >= 1 && raw <= 38) {
-            return 39;
-        }
-        if (raw >= 39 && raw <= 501) {
+        if (raw >= 1 && raw <= 501) {
             return raw;
         }
         if (raw >= 502 && raw <= 999) {

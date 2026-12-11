@@ -141,15 +141,15 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         assertThat(state.rejectedLifeCounts()).containsAtLeast(1000, 1005);
     }
 
-    /** LO is stored as 39 mg/dL, so xDrip shows LOW and the low alerts see it. */
+    /** A value under 39 is stored as the sensor sent it; xDrip shows it as LOW and the low alerts see it. */
     @Test
-    public void onRealtime_low_storedAsLow() {
+    public void onRealtime_belowLo_storedAsSent() {
         // :: Act
         boolean stored = readings.onRealtime(reading(1000, 20), now);
 
         // :: Verify
         assertThat(stored).isTrue();
-        assertThat(storedAt(1000).calculated_value).isEqualTo(39.0);
+        assertThat(storedAt(1000).calculated_value).isEqualTo(20.0);
         assertThat(storedAt(1000).displayValue(null)).isEqualTo("LOW");
     }
 
@@ -357,9 +357,9 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         assertThat(storedAt(990)).isNull();
     }
 
-    /** A LO history entry in a gap is stored as 39 mg/dL. */
+    /** A history entry under 39 in a gap is stored as the sensor sent it. */
     @Test
-    public void onHistory_lowGapEntry_storedAsLow() {
+    public void onHistory_belowLoGapEntry_storedAsSent() {
         // :: Setup
         readings.onRealtime(reading(1000, 120), now);
 
@@ -367,7 +367,7 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         readings.onHistory(entries(990, 20), now);
 
         // :: Verify
-        assertThat(storedAt(990).calculated_value).isEqualTo(39.0);
+        assertThat(storedAt(990).calculated_value).isEqualTo(20.0);
     }
 
     /** A history entry ahead of the last realtime reading is stored: no realtime reading was stored for it. */
@@ -721,7 +721,7 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         readings.onRealtime(reading(1001, null), now);
 
         // :: Verify
-        assertThat(readings.lastRefusal()).isEqualTo("value null outside 39-501");
+        assertThat(readings.lastRefusal()).isEqualTo("value null outside 1-501");
     }
 
     /** An accepted reading ends the refusal. */
@@ -1023,7 +1023,7 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         }
     }
 
-    /** A LO reading stays LO with a calibration stored: the offset is not added to the sensor's marker value. */
+    /** A reading at xDrip's minimum stays there with a calibration stored: the offset is not added to it. */
     @Test
     public void onRealtime_calibratedLow_staysLow() {
         // :: Setup
@@ -1041,8 +1041,8 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
     }
 
     /**
-     * With smoothing on, a LO reading is stored as the smoothed value, which lies above LO. It is still the sensor's
-     * marker, so the calibration offset is not added to it.
+     * With smoothing on, a reading at xDrip's minimum is stored as the smoothed value, which lies above it. It is still
+     * the sensor's low value, so the calibration offset is not added to it.
      */
     @Test
     public void onRealtime_calibratedSmoothedLow_notCalibrated() {
@@ -1059,6 +1059,23 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         // :: Verify
         BgReading stored = storedAt(1005);
         assertThat(stored.calculated_value).isGreaterThan(39.0);
+        assertThat(stored.raw_data).isEqualTo(BgReading.SPECIAL_RAW_NOT_AVAILABLE);
+    }
+
+    /** A value under 39 is not calibrated: it is stored as the sensor sent it, with no raw value. */
+    @Test
+    public void onRealtime_calibratedBelowLo_notCalibrated() {
+        // :: Setup
+        li3Collector();
+        readings.onRealtime(reading(1000, 120), now);
+        Calibration.create(135, RuntimeEnvironment.application);
+
+        // :: Act
+        readings.onRealtime(reading(1005, 35), now);
+
+        // :: Verify
+        BgReading stored = storedAt(1005);
+        assertThat(stored.calculated_value).isEqualTo(35.0);
         assertThat(stored.raw_data).isEqualTo(BgReading.SPECIAL_RAW_NOT_AVAILABLE);
     }
 

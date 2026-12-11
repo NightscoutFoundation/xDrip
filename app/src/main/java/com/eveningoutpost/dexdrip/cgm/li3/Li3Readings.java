@@ -39,8 +39,7 @@ public final class Li3Readings {
     private static final String TAG = "Li3";
     private static final String SOURCE = "Li3";
 
-    // LO and HI arrive as 39 and 501, which xDrip shows as LOW and HIGH
-    private static final int MIN_MGDL = 39;
+    // HI arrives as 501, which xDrip shows as HIGH; a low value arrives as the sensor sent it
     private static final int MAX_MGDL = 501;
     private static final long KEEP_RECENT_MS = 60 * MINUTE_IN_MS;
     /** A realtime reading is the sensor's current minute; this allows for the start time being off either way. */
@@ -240,9 +239,12 @@ public final class Li3Readings {
         return si;
     }
 
-    /** LO and HI are the sensor's markers, not values. */
+    /**
+     * True for a value that is never calibrated: HI, which is the sensor's marker and not a value, and anything at or
+     * under xDrip's minimum, which the calibrated path would change.
+     */
     private static boolean isMarker(double mgdl) {
-        return mgdl <= MIN_MGDL || mgdl >= MAX_MGDL;
+        return mgdl <= BgReading.BG_READING_MINIMUM_VALUE || mgdl >= MAX_MGDL;
     }
 
     /**
@@ -250,8 +252,8 @@ public final class Li3Readings {
      * the raw value, so a finger-stick can be compared with it, and once there is a valid calibration the reading goes
      * through it. Until then, or when the calibration was not made for Li3 or is outside the Li3 limits, the reading is
      * the sensor's value. {@link #refusal} has already kept the value inside the range the shared insert would accept.
-     * A marker is never calibrated, also when smoothing has moved the value off it: a calibration must not move LO or
-     * HI off the alarm limits.
+     * A marker or low value is never calibrated, also when smoothing has moved the value off it: a calibration must not
+     * move it off the alarm limits.
      *
      * @param quick history: skip the per-reading work a live reading gets
      * @return the stored reading, or null when none was saved
@@ -280,8 +282,8 @@ public final class Li3Readings {
 
     /** Why a value at this life count is not stored, or null when it can be. */
     private String refusal(int lifeCount, Integer mgdl, long nowMs) {
-        if (mgdl == null || mgdl < MIN_MGDL || mgdl > MAX_MGDL) {
-            return REFUSED_VALUE + mgdl + " outside " + MIN_MGDL + "-" + MAX_MGDL;
+        if (mgdl == null || mgdl < 1 || mgdl > MAX_MGDL) {
+            return REFUSED_VALUE + mgdl + " outside 1-" + MAX_MGDL;
         }
         if (!state.lifecycle().usable(lifeCount)) {
             return state.lifecycle().phase(lifeCount).name().toLowerCase(Locale.ROOT);
