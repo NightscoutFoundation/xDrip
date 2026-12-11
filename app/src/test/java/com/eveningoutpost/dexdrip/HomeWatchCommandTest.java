@@ -29,6 +29,7 @@ import org.robolectric.shadows.ShadowActivity;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 import static com.google.common.truth.Truth.assertThat;
 import static org.robolectric.Shadows.shadowOf;
@@ -44,6 +45,10 @@ import static org.robolectric.Shadows.shadowOf;
 public class HomeWatchCommandTest extends RobolectricTestWithConfig {
 
     private static final double READING_MGDL = 123;
+
+    // Home starts two status threads in onCreate that loop until onPause. Every Home a test opens is paused and
+    // destroyed in tearDown, so each thread ends after at most one more pass instead of running for the whole suite.
+    private final List<ActivityController<Home>> launched = new ArrayList<>();
 
     // ===== Setup =====================================================================================================
 
@@ -61,6 +66,10 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
 
     @After
     public void tearDown() {
+        for (ActivityController<Home> controller : launched) {
+            controller.pause().stop().destroy();
+        }
+        launched.clear();
         new Delete().from(Treatments.class).execute();
         PersistentStore.removeItem("watch-last-received-text");
         PersistentStore.removeItem("home-internal-token");
@@ -83,7 +92,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
         Intent intent = startedIntent();
 
         // :: Act
-        Home home = Robolectric.buildActivity(Home.class, intent).setup().get();
+        Home home = launch(intent).get();
 
         // :: Verify
         assertThat(treatmentText(home)).isEqualTo("carbs 20");
@@ -99,7 +108,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
         Intent intent = startedIntent();
 
         // :: Act
-        Robolectric.buildActivity(Home.class, intent).setup();
+        launch(intent);
 
         // :: Verify
         assertThat(Treatments.last()).isNotNull();
@@ -111,7 +120,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
     public void approveFromWatch_savesPendingTreatment() {
         // :: Setup
         Home.startHomeWithExtra(app(), WatchUpdaterService.WEARABLE_VOICE_PAYLOAD, "carbs 20");
-        ActivityController<Home> controller = Robolectric.buildActivity(Home.class, startedIntent()).setup();
+        ActivityController<Home> controller = launch(startedIntent());
         Intent approve = new Intent(app(), Home.class).putExtra(WatchUpdaterService.WEARABLE_APPROVE_TREATMENT, "");
         Home.markInternal(approve);
 
@@ -128,7 +137,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
     public void cancelFromWatch_clearsPendingTreatment() {
         // :: Setup
         Home.startHomeWithExtra(app(), WatchUpdaterService.WEARABLE_VOICE_PAYLOAD, "carbs 20");
-        ActivityController<Home> controller = Robolectric.buildActivity(Home.class, startedIntent()).setup();
+        ActivityController<Home> controller = launch(startedIntent());
         Intent cancel = new Intent(app(), Home.class).putExtra(WatchUpdaterService.WEARABLE_CANCEL_TREATMENT, "");
         Home.markInternal(cancel);
         assertThat(controller.get().findViewById(R.id.approveTreatment).getVisibility()).isEqualTo(View.VISIBLE);
@@ -150,7 +159,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
         Intent intent = unmarked(WatchUpdaterService.WEARABLE_VOICE_PAYLOAD, "carbs 20");
 
         // :: Act
-        Home home = Robolectric.buildActivity(Home.class, intent).setup().get();
+        Home home = launch(intent).get();
 
         // :: Verify
         assertThat(home.findViewById(R.id.treatmentTextView).getVisibility()).isNotEqualTo(View.VISIBLE);
@@ -164,7 +173,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
         Intent intent = unmarked(WatchUpdaterService.WEARABLE_VOICE_PAYLOAD, watchKeypad("carbs 20"));
 
         // :: Act
-        Robolectric.buildActivity(Home.class, intent).setup();
+        launch(intent);
 
         // :: Verify
         assertThat(Treatments.last()).isNull();
@@ -175,7 +184,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
     public void approveWithoutMark_leavesPendingTreatmentUnsaved() {
         // :: Setup
         Home.startHomeWithExtra(app(), WatchUpdaterService.WEARABLE_VOICE_PAYLOAD, "carbs 20");
-        ActivityController<Home> controller = Robolectric.buildActivity(Home.class, startedIntent()).setup();
+        ActivityController<Home> controller = launch(startedIntent());
 
         // :: Act
         controller.newIntent(unmarked(WatchUpdaterService.WEARABLE_APPROVE_TREATMENT, ""));
@@ -190,7 +199,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
     public void cancelWithoutMark_leavesPendingTreatment() {
         // :: Setup
         Home.startHomeWithExtra(app(), WatchUpdaterService.WEARABLE_VOICE_PAYLOAD, "carbs 20");
-        ActivityController<Home> controller = Robolectric.buildActivity(Home.class, startedIntent()).setup();
+        ActivityController<Home> controller = launch(startedIntent());
 
         // :: Act
         controller.newIntent(unmarked(WatchUpdaterService.WEARABLE_CANCEL_TREATMENT, ""));
@@ -207,7 +216,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
                 .putExtra("xdrip-internal-token", "not-the-real-token");
 
         // :: Act
-        Home home = Robolectric.buildActivity(Home.class, intent).setup().get();
+        Home home = launch(intent).get();
 
         // :: Verify
         assertThat(home.findViewById(R.id.treatmentTextView).getVisibility()).isNotEqualTo(View.VISIBLE);
@@ -223,7 +232,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
                 .putExtra("xdrip-internal-token", "token-from-earlier-run");
 
         // :: Act
-        Home home = Robolectric.buildActivity(Home.class, intent).setup().get();
+        Home home = launch(intent).get();
 
         // :: Verify
         assertThat(treatmentText(home)).isEqualTo("carbs 20");
@@ -238,7 +247,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
                 .putExtra("xdrip-internal-token", "");
 
         // :: Act
-        Home home = Robolectric.buildActivity(Home.class, intent).setup().get();
+        Home home = launch(intent).get();
 
         // :: Verify
         assertThat(home.findViewById(R.id.treatmentTextView).getVisibility()).isNotEqualTo(View.VISIBLE);
@@ -249,7 +258,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
     @Test
     public void unmarkedIntentAfterKeypadTextFromSpeech_savesNothing() {
         // :: Setup
-        ActivityController<Home> controller = Robolectric.buildActivity(Home.class).setup();
+        ActivityController<Home> controller = launch(new Intent(app(), Home.class));
         Home home = controller.get();
         controller.newIntent(new Intent(app(), Home.class).putExtra(Home.START_SPEECH_RECOGNITION, "ok"));
         Intent spoken = new Intent().putStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS,
@@ -274,13 +283,20 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
         assertThat(BgReading.last()).isNotNull();
 
         // :: Act
-        Robolectric.buildActivity(Home.class, intent).setup();
+        launch(intent);
 
         // :: Verify
         assertThat(BgReading.last()).isNotNull();
     }
 
     // ===== Helpers ===================================================================================================
+
+    /** Starts Home with the intent and remembers it, so tearDown can pause and destroy it. */
+    private ActivityController<Home> launch(Intent intent) {
+        ActivityController<Home> controller = Robolectric.buildActivity(Home.class, intent).setup();
+        launched.add(controller);
+        return controller;
+    }
 
     private static Application app() {
         return RuntimeEnvironment.application;
