@@ -965,7 +965,9 @@ public class Ob1G5StateMachine {
 
                         default:
                             val hex = bytesToHex(bytes);
-                            UserError.Log.e(TAG, "Got unknown packet rx: " + hex);
+                            if (!getBestCollectorHardwareName().equals("G7") || !hex.equals("34000100")) {
+                                UserError.Log.e(TAG, "Got unknown packet rx: " + hex);
+                            }
 
                             switch (hex) {
                                 case "2E01":
