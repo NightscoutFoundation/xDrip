@@ -114,8 +114,8 @@ public class EditAlertActivity extends ActivityWithMenu {
     
     private final int MIN_ALERT = 40;
     private final int MAX_ALERT = 400;
-    private static final int DEFAULT_FLAP_DELAY_SECONDS = 600;
-    private static final int DEFAULT_FLAP_MAX_VOLATILITY_SECONDS = 1800;
+    private static final int DEFAULT_FLAP_DELAY_SECONDS = 300;
+    private static final int DEFAULT_FLAP_MAX_VOLATILITY_SECONDS = 900;
     private static final int MAX_FLAP_SECONDS = 24 * 60 * 60;
 
     private final static String TAG = EditAlertActivity.class.getSimpleName();
