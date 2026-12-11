@@ -1936,6 +1936,9 @@ public class ListenerService extends WearableListenerService implements GoogleAp
                             exists.time_until_threshold_crossed = data.time_until_threshold_crossed;
                             exists.above= data.above;
                             exists.threshold = data.threshold;
+                            exists.flap_damper = data.flap_damper;
+                            exists.flap_delay_seconds = data.flap_delay_seconds;
+                            exists.flap_max_volatility_seconds = data.flap_max_volatility_seconds;
                             exists.all_day = data.all_day;
                             exists.start_time_minutes = data.start_time_minutes;
                             exists.end_time_minutes = data.end_time_minutes;

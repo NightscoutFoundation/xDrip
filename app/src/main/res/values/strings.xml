@@ -553,6 +553,11 @@
     <string name="alert_name_colon">Alert Name:</string>
     <string name="threshold_colon">Threshold:</string>
     <string name="default_snooze_colon">Default Snooze:</string>
+    <string name="flap_damper">Flap damper</string>
+    <string name="flap_damper_hint">Alarm only after glucose stays past the threshold. If it keeps bouncing until the volatility time, the single worst reading is ignored. If another reading is still past the threshold, the alarm sounds.</string>
+    <string name="flap_delay_seconds">Seconds past the threshold before the alarm:</string>
+    <string name="flap_max_volatility_seconds">Max seconds of bouncing:</string>
+    <string name="flap_damper_seconds_invalid">Enter both times in seconds. Maximum volatility must be at least the delay, and neither can be longer than a day.</string>
     <string name="re_raise_every_x_minutes_if_unaknowledged">Re-raise every \n x minutes if\n unacknowledged:</string>
     <string name="alert_tone_colon">Alert Tone:</string>
     <string name="choose_file">Choose file</string>
