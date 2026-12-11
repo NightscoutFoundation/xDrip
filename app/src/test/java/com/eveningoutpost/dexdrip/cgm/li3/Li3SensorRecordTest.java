@@ -73,6 +73,36 @@ public class Li3SensorRecordTest extends RobolectricTestWithConfig {
         assertThat(Sensor.currentSensor().uuid).isEqualTo(uuid);
     }
 
+    /** A new Li3 does not own the calibrations the previous one made. */
+    @Test
+    public void ensureSensor_newSerial_forgetsOwnCalibrations() {
+        // :: Setup
+        long activationMs = tsl() - DAY_IN_MS;
+        Li3Store.ensureSensor(state("0RRC989AQ", activationMs));
+        Li3Store.ownCalibration("calibration-uuid");
+
+        // :: Act
+        Li3Store.ensureSensor(state("0RRC990BQ", activationMs));
+
+        // :: Verify
+        assertThat(Li3Store.ownsCalibration("calibration-uuid")).isFalse();
+    }
+
+    /** The same Li3 seen again keeps owning its calibrations. */
+    @Test
+    public void ensureSensor_sameSerial_keepsOwnCalibrations() {
+        // :: Setup
+        long activationMs = tsl() - DAY_IN_MS;
+        Li3Store.ensureSensor(state("0RRC989AQ", activationMs));
+        Li3Store.ownCalibration("calibration-uuid");
+
+        // :: Act
+        Li3Store.ensureSensor(state("0RRC989AQ", activationMs));
+
+        // :: Verify
+        assertThat(Li3Store.ownsCalibration("calibration-uuid")).isTrue();
+    }
+
     private static Li3SensorState state(String serial, long activationMs) {
         Li3SensorState state = new Li3SensorState(serial, "CC:22:DF:B8:F9:58", PIN);
         state.setActivationMs(activationMs);

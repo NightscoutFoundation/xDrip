@@ -17,6 +17,7 @@ import com.eveningoutpost.dexdrip.utilitymodels.CollectionServiceStarter;
 import com.eveningoutpost.dexdrip.utilitymodels.UndoRedo;
 import com.eveningoutpost.dexdrip.utilitymodels.CalibrationSendQueue;
 import com.eveningoutpost.dexdrip.calibrations.NativeCalibrationPipe;
+import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
 import com.eveningoutpost.dexdrip.utils.ActivityWithMenu;
 
 import static com.eveningoutpost.dexdrip.Home.startWatchUpdaterService;
@@ -56,6 +57,8 @@ public class CalibrationOverride extends ActivityWithMenu {
                             final double calValue = JoH.tolerantParseDouble(string_value);
 
                             final Calibration last_calibration = Calibration.lastValid();
+                            final double last_sensor_confidence = last_calibration == null ? 0 : last_calibration.sensor_confidence;
+                            final double last_slope_confidence = last_calibration == null ? 0 : last_calibration.slope_confidence;
                             if (last_calibration == null) {
                                 Log.wtf(TAG, "Last valid calibration is null when trying to cancel it in override!");
                             } else {
@@ -75,6 +78,15 @@ public class CalibrationOverride extends ActivityWithMenu {
                                 //startWatchUpdaterService(v.getContext(), WatchUpdaterService.ACTION_SYNC_CALIBRATION, TAG);
 
                             } else {
+                                final boolean refused = AddCalibration.showRefusal(CalibrationOverride.this);
+                                if ((refused || Li3Store.isCollector()) && last_calibration != null) {
+                                    // Not used: keep the calibration it would have replaced
+                                    last_calibration.sensor_confidence = last_sensor_confidence;
+                                    last_calibration.slope_confidence = last_slope_confidence;
+                                    last_calibration.save();
+                                    CalibrationSendQueue.addToQueue(last_calibration, getApplicationContext());
+                                }
+                                if (refused) return; // the dialog closes the screen
                                 Log.e(TAG, "Calibration creation resulted in null");
                                 JoH.static_toast_long("Could not create calibration!");
                             }

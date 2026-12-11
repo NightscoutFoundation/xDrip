@@ -84,15 +84,25 @@ public class RecordDecodersTest {
         assertThat(reading.displayable()).isTrue();
     }
 
-    /** Values under 39 read as LO (39) and over 501 as HI (501), as the official app shows them. */
+    /** A value under 39 is the sensor's own number: xDrip decides how to show it, not the decoder. */
     @Test
-    public void realtime_outOfDisplayRange_clampsToLoHi() {
+    public void realtime_belowLo_keepsSensorValue() {
         // :: Act
+        RealtimeReading one = RealtimeReading.parse(withU16(LIVE_98, 15, 1));
         RealtimeReading low = RealtimeReading.parse(withU16(LIVE_98, 15, 38));
+
+        // :: Verify
+        assertThat(one.mgdl()).isEqualTo(1);
+        assertThat(low.mgdl()).isEqualTo(38);
+    }
+
+    /** A value over 501 reads as HI (501), as the official app shows it. */
+    @Test
+    public void realtime_aboveHi_clampsToHi() {
+        // :: Act
         RealtimeReading high = RealtimeReading.parse(withU16(LIVE_98, 15, 600));
 
         // :: Verify
-        assertThat(low.mgdl()).isEqualTo(39);
         assertThat(high.mgdl()).isEqualTo(501);
     }
 
@@ -282,6 +292,16 @@ public class RecordDecodersTest {
         // :: Verify
         assertThat(entries.get(0).mgdl).isNull();
         assertThat(entries.get(1).mgdl).isEqualTo(107);
+    }
+
+    /** A history entry under 39 keeps the sensor's own number, like a live reading. */
+    @Test
+    public void historicalPage_belowLo_keepsSensorValue() {
+        // :: Act
+        List<HistoricalPage.Entry> entries = HistoricalPage.parse(Hex.toBytes("8e0323006b006d006b0069006e00"));
+
+        // :: Verify
+        assertThat(entries.get(0).mgdl).isEqualTo(35);
     }
 
     /** A plaintext of the wrong size is rejected. */

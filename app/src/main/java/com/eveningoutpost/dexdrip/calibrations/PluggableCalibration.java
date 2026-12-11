@@ -3,6 +3,7 @@ package com.eveningoutpost.dexdrip.calibrations;
 import androidx.preference.ListPreference;
 import android.util.Log;
 
+import com.eveningoutpost.dexdrip.cgm.li3.Li3Store;
 import com.eveningoutpost.dexdrip.models.BgReading;
 import com.eveningoutpost.dexdrip.models.JoH;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
@@ -114,7 +115,11 @@ public class PluggableCalibration {
     }
 
     // get calibration plugin instance from preference setting
+    // none while Li3 is the collector: a plugin's own slope and intercept would get past the Li3 limits
     public static synchronized CalibrationAbstract getCalibrationPluginFromPreferences() {
+        if (Li3Store.isCollector()) {
+            return null;
+        }
         if (current_plugin_cache == null) {
             current_plugin_cache = getCalibrationPluginByName(Pref.getString("current_calibration_plugin", "None"));
         }

@@ -12,6 +12,7 @@ import com.eveningoutpost.dexdrip.models.Sensor;
 import com.eveningoutpost.dexdrip.models.UserError;
 import com.eveningoutpost.dexdrip.utilitymodels.PersistentStore;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
+import com.eveningoutpost.dexdrip.utils.DexCollectionType;
 import com.eveningoutpost.dexdrip.utils.UniqueId;
 import com.eveningoutpost.dexdrip.xdrip;
 
@@ -38,10 +39,16 @@ public final class Li3Store {
     private static final String STATE_KEY = "li3-sensor-state";
     private static final String RECORD_SERIAL_KEY = "li3-record-serial";
     private static final String RECORD_UUID_KEY = "li3-record-uuid";
+    private static final String OWN_CALIBRATIONS_KEY = "li3-own-calibrations";
 
     private static final long DEFAULT_WEAR_MS = Lifecycle.DEFAULT_WEAR_MINUTES * MINUTE_IN_MS;
 
     private Li3Store() {
+    }
+
+    /** True when Li3 is the selected collector. */
+    public static boolean isCollector() {
+        return DexCollectionType.getDexCollectionType() == DexCollectionType.Li3;
     }
 
     public static String accountId() {
@@ -142,8 +149,25 @@ public final class Li3Store {
         Sensor sensor = Sensor.create(start);
         PersistentStore.setString(RECORD_SERIAL_KEY, state.serial());
         PersistentStore.setString(RECORD_UUID_KEY, sensor.uuid);
+        PersistentStore.removeItem(OWN_CALIBRATIONS_KEY);
         UserError.Log.uel(TAG, "Started xDrip sensor for Li3 " + state.serial() + " at "
                 + dateTimeText(sensor.started_at));
+    }
+
+    /** Marks a calibration as made for this Li3, so Li3 may use it. */
+    public static synchronized void ownCalibration(String uuid) {
+        String owned = PersistentStore.getString(OWN_CALIBRATIONS_KEY, "");
+        PersistentStore.setString(OWN_CALIBRATIONS_KEY, owned.isEmpty() ? uuid : owned + "," + uuid);
+    }
+
+    /**
+     * True when the calibration was made for this Li3. A calibration made while another data source fed the same
+     * xDrip sensor was not, and Li3 never uses it. Ownership is by uuid only: a sync that overwrites an owned
+     * calibration keeps it owned, and the Li3 limits still decide whether it is used.
+     */
+    public static synchronized boolean ownsCalibration(String uuid) {
+        return uuid != null && Arrays.asList(PersistentStore.getString(OWN_CALIBRATIONS_KEY, "").split(","))
+                .contains(uuid);
     }
 
     /** Opens the Li3 screen, from anywhere in the app. */
