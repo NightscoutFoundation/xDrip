@@ -71,6 +71,8 @@ public class EditAlertActivity extends ActivityWithMenu {
     private EditText alertMp3File;
     private EditText editSnooze;
     private EditText reraise;
+    private EditText editFlapDelay;
+    private EditText editFlapMax;
 
     private Button buttonalertMp3;
 
@@ -81,6 +83,8 @@ public class EditAlertActivity extends ActivityWithMenu {
     private CheckBox checkboxAllDay;
     private CheckBox checkboxVibrate;
     private CheckBox checkboxDisabled;
+    private CheckBox checkboxFlapDamper;
+    private LinearLayout layoutFlapFields;
 
     private LinearLayout layoutTimeBetween;
     private LinearLayout timeInstructions;
@@ -110,6 +114,9 @@ public class EditAlertActivity extends ActivityWithMenu {
     
     private final int MIN_ALERT = 40;
     private final int MAX_ALERT = 400;
+    private static final int DEFAULT_FLAP_DELAY_SECONDS = 600;
+    private static final int DEFAULT_FLAP_MAX_VOLATILITY_SECONDS = 1800;
+    private static final int MAX_FLAP_SECONDS = 24 * 60 * 60;
 
     private final static String TAG = EditAlertActivity.class.getSimpleName();
 
@@ -173,6 +180,10 @@ public class EditAlertActivity extends ActivityWithMenu {
         viewTimeEnd = (TextView) findViewById(R.id.view_alert_time_end);
         editSnooze = (EditText) findViewById(R.id.edit_snooze);
         reraise = (EditText) findViewById(R.id.reraise);
+        checkboxFlapDamper = (CheckBox) findViewById(R.id.check_flap_damper);
+        layoutFlapFields = (LinearLayout) findViewById(R.id.layout_flap_fields);
+        editFlapDelay = (EditText) findViewById(R.id.edit_flap_delay);
+        editFlapMax = (EditText) findViewById(R.id.edit_flap_max);
 
         layoutSilentModeWarning = (LinearLayout) findViewById(R.id.layout_silent_mode_warning);
         viewAlertOverrideText = (TextView) findViewById(R.id.view_alert_override_silent);
@@ -201,6 +212,9 @@ public class EditAlertActivity extends ActivityWithMenu {
             viewTimeEnd.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
             editSnooze.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
             reraise.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+            checkboxFlapDamper.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+            editFlapDelay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
+            editFlapMax.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
             viewAlertOverrideText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
 
             ((TextView) findViewById(R.id.view_alert_text)).setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
@@ -233,6 +247,7 @@ public class EditAlertActivity extends ActivityWithMenu {
             checkboxDisabled.setChecked(false);
             checkboxOverrideSilent.setChecked(true);
             checkboxForceSpeaker.setChecked(true);
+            checkboxFlapDamper.setChecked(false);
 
             audioPath = "";
             alertMp3File.setText(shortPath(audioPath));
@@ -266,6 +281,9 @@ public class EditAlertActivity extends ActivityWithMenu {
             checkboxDisabled.setChecked(!alertType.active);
             checkboxOverrideSilent.setChecked(alertType.override_silent_mode);
             checkboxForceSpeaker.setChecked(alertType.force_speaker);
+            checkboxFlapDamper.setChecked(alertType.flap_damper);
+            editFlapDelay.setText(String.valueOf(alertType.flap_delay_seconds > 0 ? alertType.flap_delay_seconds : DEFAULT_FLAP_DELAY_SECONDS));
+            editFlapMax.setText(String.valueOf(alertType.flap_max_volatility_seconds > 0 ? alertType.flap_max_volatility_seconds : DEFAULT_FLAP_MAX_VOLATILITY_SECONDS));
             defaultSnooze = alertType.default_snooze;
             if(defaultSnooze == 0) {
                 SnoozeActivity.getDefaultSnooze(above);
@@ -291,8 +309,14 @@ public class EditAlertActivity extends ActivityWithMenu {
                 checkboxOverrideSilent.setEnabled(false);
                 checkboxForceSpeaker.setEnabled(false);
                 reraise.setEnabled(false);
+                checkboxFlapDamper.setEnabled(false);
             }
         }
+        if (uuid == null) {
+            editFlapDelay.setText(String.valueOf(DEFAULT_FLAP_DELAY_SECONDS));
+            editFlapMax.setText(String.valueOf(DEFAULT_FLAP_MAX_VOLATILITY_SECONDS));
+        }
+        enableFlapControls();
         reraise.setText(String.valueOf(alertReraise));
         alertMp3File.setKeyListener(null);
         viewHeader.setText(status);
@@ -345,6 +369,38 @@ public class EditAlertActivity extends ActivityWithMenu {
             return threshold;
         } else {
             return threshold * Constants.MMOLL_TO_MGDL;
+        }
+    }
+
+    void enableFlapControls() {
+        layoutFlapFields.setVisibility(checkboxFlapDamper.isChecked() ? View.VISIBLE : View.GONE);
+    }
+
+    private boolean readFlapSeconds(boolean enabled, int[] outDelayAndMax) {
+        if (!enabled) {
+            outDelayAndMax[0] = parseFlapSeconds(editFlapDelay.getText().toString(), DEFAULT_FLAP_DELAY_SECONDS);
+            outDelayAndMax[1] = parseFlapSeconds(editFlapMax.getText().toString(), DEFAULT_FLAP_MAX_VOLATILITY_SECONDS);
+            return true;
+        }
+        Integer delay = parseInt(editFlapDelay.getText().toString());
+        Integer maxVolatility = parseInt(editFlapMax.getText().toString());
+        if (delay == null || maxVolatility == null) {
+            return false;
+        }
+        if (delay < 1 || maxVolatility < delay || maxVolatility > MAX_FLAP_SECONDS) {
+            Toast.makeText(getApplicationContext(), getString(R.string.flap_damper_seconds_invalid), Toast.LENGTH_LONG).show();
+            return false;
+        }
+        outDelayAndMax[0] = delay;
+        outDelayAndMax[1] = maxVolatility;
+        return true;
+    }
+
+    private int parseFlapSeconds(String text, int fallback) {
+        try {
+            return Integer.parseInt(text.trim());
+        } catch (NumberFormatException e) {
+            return fallback;
         }
     }
 
@@ -553,10 +609,20 @@ public class EditAlertActivity extends ActivityWithMenu {
                 boolean forceSpeaker = checkboxForceSpeaker.isChecked();
 
                 String mp3_file = audioPath;
+                boolean flapDamper = checkboxFlapDamper.isChecked();
+                int[] flapSeconds = new int[2];
+                if (!readFlapSeconds(flapDamper, flapSeconds)) {
+                    return;
+                }
+                AlertType saved;
                 if (uuid != null) {
                     AlertType.update_alert(uuid, alertText.getText().toString(), above, threshold, allDay, alertReraise, mp3_file, timeStart, timeEnd, overrideSilentMode, forceSpeaker, defaultSnooze, vibrate, !disabled);
+                    saved = AlertType.get_alert(uuid);
                 }  else {
-                    AlertType.add_alert(null, alertText.getText().toString(), above, threshold, allDay, alertReraise, mp3_file, timeStart, timeEnd, overrideSilentMode, forceSpeaker, defaultSnooze, vibrate, !disabled);
+                    saved = AlertType.add_alert(null, alertText.getText().toString(), above, threshold, allDay, alertReraise, mp3_file, timeStart, timeEnd, overrideSilentMode, forceSpeaker, defaultSnooze, vibrate, !disabled);
+                }
+                if (saved != null && !AlertType.LOW_ALERT_55.equals(saved.uuid)) {
+                    saved.applyFlapDamper(flapDamper, flapSeconds[0], flapSeconds[1]);
                 }
 
                 startWatchUpdaterService(mContext, WatchUpdaterService.ACTION_SYNC_ALERTTYPE, TAG);
@@ -626,6 +692,12 @@ public class EditAlertActivity extends ActivityWithMenu {
             //          @Override
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 enableAllDayControls();
+            }
+        });
+
+        checkboxFlapDamper.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                enableFlapControls();
             }
         });
 
