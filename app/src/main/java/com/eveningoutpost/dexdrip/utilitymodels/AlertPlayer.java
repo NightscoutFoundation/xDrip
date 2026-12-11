@@ -223,12 +223,17 @@ public class AlertPlayer {
 
     // only do something if an alert is active - only call from interactive
     public synchronized boolean OpportunisticSnooze() {
+        return OpportunisticSnooze(false);
+    }
+
+    // noToast: the caller gives its own feedback, or deliberately none
+    public synchronized boolean OpportunisticSnooze(final boolean noToast) {
         if (JoH.ratelimit("opp-snooze-check", 3)) {
             if (ActiveBgAlert.getOnly() != null) {
                 // there is an alert so do something
                 UserError.Log.ueh(TAG, "Opportunistic snooze attempted to snooze alert");
                 Snooze(xdrip.getAppContext(), -1);
-                if (JoH.ratelimit("opportunistic-snooze-toast", 300)) {
+                if (!noToast && JoH.ratelimit("opportunistic-snooze-toast", 300)) {
                     JoH.static_toast_long("Opportunistic Snooze");
                 }
                 return true;

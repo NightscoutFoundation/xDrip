@@ -282,7 +282,8 @@ public class SnoozeActivity extends ActivityWithMenu {
      * the alert is actually alerting; the first press shows a confirmation toast which is
      * dismissed the moment the second press arrives. Auto-repeat events from a held
      * button do not count as a second press. Snoozing itself uses the existing path:
-     * AlertPlayer.Snooze(ctx, -1), the same call OpportunisticSnooze() wraps.
+     * AlertPlayer.OpportunisticSnooze(), without its toast. When that call declines (its
+     * own rate limit), nothing is snoozed and the alert keeps alerting.
      */
     public static boolean volumeKeySnooze(final KeyEvent event) {
         return volumeKeySnooze(event, false);
@@ -310,7 +311,11 @@ public class SnoozeActivity extends ActivityWithMenu {
                     pendingVolumeKeyCode = -1;
                     pendingVolumeKeyUuid = null;
                     cancelVolumeKeyConfirmToast();
-                    AlertPlayer.getPlayer().Snooze(xdrip.getAppContext(), -1);
+                    // noToast: this handler shows its own message, or none on the lock screen
+                    if (!AlertPlayer.getPlayer().OpportunisticSnooze(true)) {
+                        Log.d(TAG, "Double volume button press: opportunistic snooze declined, nothing snoozed");
+                        break;
+                    }
                     if (!quiet) JoH.static_toast_long(gs(R.string.snoozing_due_button_press));
                     Log.ueh(TAG, "Snoozing alert due to double volume button press");
                     return true;
