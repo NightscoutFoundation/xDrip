@@ -590,12 +590,12 @@ public class SnoozeActivity extends ActivityWithMenu {
             Log.wtf(TAG, "ERRRO displayStatus: aba == null, but activeBgAlert != null exiting...");
             return;
         }
-        if(aba != null && activeBgAlert== null) {
-            Log.wtf(TAG, "ERRRO displayStatus: aba != null, but activeBgAlert == null exiting...");
-            return;
-        }
+        // An active alert without a stored alert type is a test alert (or its type was removed
+        // while it was alerting). It is shown as "Test alert" with the default snooze times.
+        final boolean typeMissing = aba != null && activeBgAlert == null;
+        final String alertName = typeMissing ? getString(R.string.test_alert) : (activeBgAlert != null ? activeBgAlert.name : "");
         long now = new Date().getTime();
-        if(activeBgAlert == null ) {
+        if(aba == null) {
             sendRemoteSnooze.setVisibility(Pref.getBooleanDefaultFalse("send_snooze_to_remote") ? View.VISIBLE : View.GONE);
             if (prefs.getLong(SnoozeType.ALL_ALERTS.getPrefKey(), 0) > now
                     ||
@@ -615,13 +615,13 @@ public class SnoozeActivity extends ActivityWithMenu {
             sendRemoteSnooze.setVisibility(View.GONE);
             if(!aba.ready_to_alarm()) {
                 status = getString(aba.is_snoozed ? R.string.active_alert_snoozed_until : R.string.active_alert_rerise_at,
-                        activeBgAlert.name,
+                        alertName,
                         DateFormat.getTimeInstance().format(new Date(aba.next_alert_at)),
                         String.valueOf((aba.next_alert_at - now) / 60000));
             } else {
-                status = getString(R.string.active_alert_exists_named)+" \"" + activeBgAlert.name + "\" "+getString(R.string.bracket_not_snoozed);
+                status = getString(R.string.active_alert_exists_named)+" \"" + alertName + "\" "+getString(R.string.bracket_not_snoozed);
             }
-            SetSnoozePickerValues(snoozeValue, activeBgAlert.above, activeBgAlert.default_snooze);
+            SetSnoozePickerValues(snoozeValue, !typeMissing && activeBgAlert.above, typeMissing ? 0 : activeBgAlert.default_snooze);
         }
 
         //check if there are disabled alerts and if yes add warning

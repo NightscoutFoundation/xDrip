@@ -130,12 +130,16 @@ public class SnoozeLockScreenActivity extends Activity {
         wakeUpScreen();
     }
 
-    // the user's own name for the alerting alert type; blank when there is none (test alert)
+    // the user's own name for the alerting alert type; a test alert has no stored type
     private void showAlertName() {
         String name = "";
         try {
             final AlertType alertType = ActiveBgAlert.alertTypegetOnly();
-            if (alertType != null && alertType.name != null) name = alertType.name;
+            if (alertType != null && alertType.name != null) {
+                name = alertType.name;
+            } else if (alertType == null && ActiveBgAlert.getOnly() != null) {
+                name = getString(R.string.test_alert);
+            }
         } catch (Exception e) {
             //
         }

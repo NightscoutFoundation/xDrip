@@ -124,8 +124,10 @@ public class ActiveBgAlert extends Model {
         AlertType alert = AlertType.get_alert(aba.alert_uuid);
         if(alert == null) {
             Log.d(TAG, "alertTypegetOnly did not find the active alert as part of existing alerts. returning null");
-            // removing the alert to be in a better state.
-            ClearData();
+            // A lookup does not delete the active alert. A test alert has no stored type; it
+            // used to be deleted the moment it started and so could not be snoozed. An active
+            // alert without a type is cleared at the next evaluation in Notifications
+            // (startAlert / stopAlert), or by ClockTick.
             return null;
         }
         if(!alert.uuid.equals(aba.alert_uuid)) {

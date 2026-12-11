@@ -44,6 +44,7 @@ import com.eveningoutpost.dexdrip.ui.dialog.GenericConfirmDialog;
 import com.eveningoutpost.dexdrip.utilitymodels.AlertPlayer;
 import com.eveningoutpost.dexdrip.utilitymodels.BgGraphBuilder;
 import com.eveningoutpost.dexdrip.utilitymodels.Constants;
+import com.eveningoutpost.dexdrip.utilitymodels.Inevitable;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
 import com.eveningoutpost.dexdrip.utils.ActivityWithMenu;
 import com.eveningoutpost.dexdrip.watch.thinjam.BlueJayEntry;
@@ -906,6 +907,8 @@ public class EditAlertActivity extends ActivityWithMenu {
     }
 
 
+    private static final long TEST_ALERT_DELAY_MS = 5000;
+
     public void testAlert() {
         // Check that values are ok.
         double threshold = parseDouble(alertThreshold.getText().toString());
@@ -953,7 +956,18 @@ public class EditAlertActivity extends ActivityWithMenu {
                 JoH.static_toast_long(getString(R.string.volume_profile_set_to_silent));
             }
 
-            AlertType.testAlert(alertText.getText().toString(), above, threshold, allDay, 1, mp3_file, timeStart, timeEnd, overrideSilentMode, forceSpeaker, defaultSnooze, vibrate, mContext);
+            // Fire the test alert after a short delay instead of immediately, so that there is
+            // time to switch to another app or turn the screen off and see the snooze screen
+            // over other apps or the alert screen on the lock screen. Pressing again within
+            // the delay restarts it.
+            final String name = alertText.getText().toString();
+            final double thresholdFinal = threshold;
+            final boolean allDayFinal = allDay;
+            final int timeStartFinal = timeStart;
+            final int timeEndFinal = timeEnd;
+            JoH.static_toast_long("Test alert will fire in 5 seconds. Switch to another app or turn the screen off to test the snooze screens."); // literal pending the follow-up strings PR
+            Inevitable.task("delayed-test-alert", TEST_ALERT_DELAY_MS, () ->
+                    AlertType.testAlert(name, above, thresholdFinal, allDayFinal, 1, mp3_file, timeStartFinal, timeEndFinal, overrideSilentMode, forceSpeaker, defaultSnooze, vibrate, xdrip.getAppContext()));
         } catch (NullPointerException e) {
             JoH.static_toast_long("Snooze value is not a number - cannot test");
         }
