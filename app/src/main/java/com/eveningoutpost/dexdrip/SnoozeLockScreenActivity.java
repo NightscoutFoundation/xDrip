@@ -6,6 +6,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.WindowManager;
@@ -31,7 +33,8 @@ import com.eveningoutpost.dexdrip.utilitymodels.Pref;
  * It is the target of the alert notification's full-screen intent and, when "Display over
  * other apps" is granted, is also started directly by AlertPlayer. It runs in its own task:
  * closing it simply reveals the lock screen again. It closes itself when the alert is
- * snoozed (by the volume buttons here, or in any other way) or ends.
+ * snoozed (by the volume buttons here, or in any other way) or ends. The display is kept
+ * on for a minute after each raise; after that the normal display timeout applies.
  */
 public class SnoozeLockScreenActivity extends Activity {
 
@@ -100,7 +103,6 @@ public class SnoozeLockScreenActivity extends Activity {
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
                 | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
                 | WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON);
         setContentView(R.layout.activity_alert_lockscreen);
         alertName = findViewById(R.id.alert_lockscreen_name);
@@ -146,9 +148,26 @@ public class SnoozeLockScreenActivity extends Activity {
         alertName.setText(name);
     }
 
+    // Keep the display on for a minute after each raise, as Reminders.wakeUpScreen() does, and
+    // then let the normal display timeout apply. Every re-raise starts the minute again. This
+    // way the display is on while the alert is being raised, and not for hours when nobody
+    // responds or when the alert is no longer re-raised but still not snoozed (smart snoozing).
+    private static final long KEEP_SCREEN_ON_MS = 60 * Constants.SECOND_IN_MS;
+    private final Handler screenHandler = new Handler(Looper.getMainLooper());
+    private final Runnable releaseScreen = () -> getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
     private void wakeUpScreen() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        screenHandler.removeCallbacks(releaseScreen);
+        screenHandler.postDelayed(releaseScreen, KEEP_SCREEN_ON_MS);
         // some devices need an explicit wake-up nudge when in deep sleep (self-releasing)
         JoH.fullWakeLock("lockscreen-alert-screen", 10 * Constants.SECOND_IN_MS);
+    }
+
+    @Override
+    protected void onDestroy() {
+        screenHandler.removeCallbacks(releaseScreen);
+        super.onDestroy();
     }
 
     // volume buttons snooze the alert (double press); quiet: no toasts on this screen
