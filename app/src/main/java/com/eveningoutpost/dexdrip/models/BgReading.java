@@ -1143,6 +1143,10 @@ public class BgReading extends Model implements ShareUploadableBg {
         return raw_data == SPECIAL_G5_PLACEHOLDER;
     }
 
+    public boolean isRawAvailable() {
+        return raw_data > 0;
+    }
+
     public boolean isRemote() {
         return filtered_data == SPECIAL_REMOTE_PLACEHOLDER;
     }

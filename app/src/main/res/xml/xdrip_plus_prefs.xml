@@ -929,12 +929,20 @@
                 android:summary="@string/summary_plus_accept_follower_actions"
                 android:title="@string/title_plus_accept_follower_actions" />
             <SwitchPreference
-                android:defaultValue="false"
+                android:defaultValue="true"
                 android:key="use_xdrip_cloud_sync"
                 android:summary="@string/summary_plus_xdrip_cloud"
                 android:switchTextOff="@string/short_off_text_for_switches"
                 android:switchTextOn="@string/short_on_text_for_switches"
                 android:title="@string/use_xdrip_cloud" />
+            <SwitchPreference
+                android:defaultValue="false"
+                android:dependency="use_xdrip_cloud_sync"
+                android:key="xdrip_cloud_tls"
+                android:summary="Experimental setting to use an alternate TLS encryption mode - still in testing"
+                android:switchTextOff="@string/short_off_text_for_switches"
+                android:switchTextOn="@string/short_on_text_for_switches"
+                android:title="Use TLS connection" />
             <CheckBoxPreference
                 android:defaultValue="true"
                 android:key="plus_follower_save_power"
