@@ -433,6 +433,7 @@ skip_lan_uploads_when_no_lan=Boolean:true
 smart_alerting=Boolean:true
 smart_snoozing=Boolean:true
 smooth_heartrate=Boolean:true
+snooze_over_other_apps=Boolean:true
 speak_alerts=Boolean:false
 speak_readings_custom_language=String:
 speak_readings_in_vehicle_mode=Boolean:false
