@@ -609,7 +609,7 @@ public class EditAlertActivity extends ActivityWithMenu {
                 boolean forceSpeaker = checkboxForceSpeaker.isChecked();
 
                 String mp3_file = audioPath;
-                boolean flapDamper = checkboxFlapDamper.isChecked();
+                boolean flapDamper = checkboxFlapDamper.isChecked() && Pref.getBooleanDefaultFalse("libre_one_minute");
                 int[] flapSeconds = new int[2];
                 if (!readFlapSeconds(flapDamper, flapSeconds)) {
                     return;
@@ -697,6 +697,13 @@ public class EditAlertActivity extends ActivityWithMenu {
 
         checkboxFlapDamper.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                if (isChecked && !Pref.getBooleanDefaultFalse("libre_one_minute")) {
+                    checkboxFlapDamper.setChecked(false);
+                    if (buttonView.isPressed()) {
+                        Toast.makeText(getApplicationContext(), getString(R.string.flap_damper_needs_one_minute), Toast.LENGTH_LONG).show();
+                    }
+                    return;
+                }
                 enableFlapControls();
             }
         });

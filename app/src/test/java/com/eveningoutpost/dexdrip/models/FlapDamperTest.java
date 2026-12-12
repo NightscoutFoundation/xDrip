@@ -21,9 +21,9 @@ public class FlapDamperTest {
     public void briefDipThenRiseDoesNotAlarm() {
         List<FlapDamper.Sample> samples = new ArrayList<>();
         samples.add(at(0, 3.9));
-        samples.add(at(300, 4.1));
-        samples.add(at(600, 4.3));
-        samples.add(at(900, 4.5));
+        samples.add(at(60, 4.1));
+        samples.add(at(120, 4.3));
+        samples.add(at(180, 4.5));
 
         assertThat(fireLow(samples)).isFalse();
     }
@@ -32,8 +32,9 @@ public class FlapDamperTest {
     public void singleSpikeIsDroppedWhenVolatilityWindowEnds() {
         List<FlapDamper.Sample> samples = new ArrayList<>();
         samples.add(at(0, 3.9));
-        samples.add(at(300, 4.2));
-        samples.add(at(600, 4.3));
+        for (int second = 60; second <= 600; second += 60) {
+            samples.add(at(second, 4.2));
+        }
 
         assertThat(FlapDamper.shouldFire(false, LOW, DELAY, DELAY, samples)).isFalse();
     }
@@ -41,9 +42,9 @@ public class FlapDamperTest {
     @Test
     public void sustainedLowAlarmsOnceDelayElapses() {
         List<FlapDamper.Sample> samples = new ArrayList<>();
-        samples.add(at(0, 3.9));
-        samples.add(at(300, 3.8));
-        samples.add(at(600, 3.7));
+        for (int second = 0; second <= 600; second += 60) {
+            samples.add(at(second, 3.8));
+        }
 
         assertThat(fireLow(samples)).isTrue();
     }
@@ -51,8 +52,9 @@ public class FlapDamperTest {
     @Test
     public void sustainedLowDoesNotAlarmBeforeDelay() {
         List<FlapDamper.Sample> samples = new ArrayList<>();
-        samples.add(at(0, 3.9));
-        samples.add(at(300, 3.8));
+        for (int second = 0; second <= 540; second += 60) {
+            samples.add(at(second, 3.8));
+        }
 
         assertThat(fireLow(samples)).isFalse();
     }
@@ -61,9 +63,9 @@ public class FlapDamperTest {
     public void inRangeLeadInDoesNotStartTheVolatilityClock() {
         List<FlapDamper.Sample> samples = new ArrayList<>();
         samples.add(at(0, 4.5));
-        samples.add(at(300, 4.3));
-        for (int second = 600; second <= 1800; second += 300) {
-            samples.add(at(second, ((second - 600) / 300) % 2 == 0 ? 3.9 : 4.1));
+        samples.add(at(60, 4.3));
+        for (int second = 120; second <= 1800; second += 60) {
+            samples.add(at(second, ((second - 120) / 60) % 2 == 0 ? 3.9 : 4.1));
         }
 
         assertThat(fireLow(samples)).isFalse();
@@ -83,11 +85,11 @@ public class FlapDamperTest {
     public void twoDipsThenStableRecoveryDoesNotAlarm() {
         List<FlapDamper.Sample> samples = new ArrayList<>();
         samples.add(at(0, 3.9));
-        samples.add(at(300, 4.1));
-        samples.add(at(600, 3.9));
-        samples.add(at(900, 4.5));
-        samples.add(at(1200, 5.0));
-        samples.add(at(1500, 5.0));
+        samples.add(at(60, 4.1));
+        samples.add(at(120, 3.9));
+        for (int second = 180; second <= 780; second += 60) {
+            samples.add(at(second, 5.0));
+        }
 
         assertThat(fireLow(samples)).isFalse();
     }
@@ -95,9 +97,9 @@ public class FlapDamperTest {
     @Test
     public void sustainedHighAlarmsOnceDelayElapses() {
         List<FlapDamper.Sample> samples = new ArrayList<>();
-        samples.add(at(0, 10.1));
-        samples.add(at(300, 10.4));
-        samples.add(at(600, 10.8));
+        for (int second = 0; second <= 600; second += 60) {
+            samples.add(at(second, 10.4));
+        }
 
         assertThat(FlapDamper.shouldFire(true, 10.0, DELAY, MAX_VOLATILITY, samples)).isTrue();
     }
@@ -106,9 +108,9 @@ public class FlapDamperTest {
     public void highSpikeThenFallDoesNotAlarm() {
         List<FlapDamper.Sample> samples = new ArrayList<>();
         samples.add(at(0, 10.4));
-        samples.add(at(300, 9.6));
-        samples.add(at(600, 9.2));
-        samples.add(at(900, 8.8));
+        for (int second = 60; second <= 600; second += 60) {
+            samples.add(at(second, 9.2));
+        }
 
         assertThat(FlapDamper.shouldFire(true, 10.0, DELAY, MAX_VOLATILITY, samples)).isFalse();
     }
@@ -116,8 +118,8 @@ public class FlapDamperTest {
     @Test
     public void highOscillationThroughVolatilityWindowAlarmsOnRemainingHighs() {
         List<FlapDamper.Sample> samples = new ArrayList<>();
-        for (int second = 0; second <= MAX_VOLATILITY; second += 300) {
-            samples.add(at(second, second / 300 % 2 == 0 ? 10.6 : 9.4));
+        for (int second = 0; second <= MAX_VOLATILITY; second += 60) {
+            samples.add(at(second, second / 60 % 2 == 0 ? 10.6 : 9.4));
         }
 
         assertThat(FlapDamper.shouldFire(true, 10.0, DELAY, MAX_VOLATILITY, samples)).isTrue();
@@ -126,9 +128,9 @@ public class FlapDamperTest {
     @Test
     public void valueSittingOnThresholdCountsAsPastIt() {
         List<FlapDamper.Sample> samples = new ArrayList<>();
-        samples.add(at(0, 4.0));
-        samples.add(at(300, 4.0));
-        samples.add(at(600, 4.0));
+        for (int second = 0; second <= 600; second += 60) {
+            samples.add(at(second, 4.0));
+        }
 
         assertThat(fireLow(samples)).isTrue();
     }
@@ -139,6 +141,34 @@ public class FlapDamperTest {
 
         assertThat(FlapDamper.shouldFire(false, LOW, DELAY, 0, samples)).isTrue();
         assertThat(FlapDamper.shouldFire(false, LOW, DELAY, 0, oscillation(300))).isFalse();
+    }
+
+    @Test
+    public void gapLongerThanThreeMinutesUsesTheLatestValue() {
+        List<FlapDamper.Sample> samples = new ArrayList<>();
+        samples.add(at(0, 5.0));
+        samples.add(at(60, 5.0));
+        samples.add(at(60 + 181, 3.5));
+
+        assertThat(fireLow(samples)).isTrue();
+    }
+
+    @Test
+    public void gapOfThreeMinutesStillWaitsForTheDelay() {
+        List<FlapDamper.Sample> samples = new ArrayList<>();
+        samples.add(at(0, 3.9));
+        samples.add(at(180, 3.8));
+
+        assertThat(fireLow(samples)).isFalse();
+    }
+
+    @Test
+    public void gapLongerThanThreeMinutesInRangeDoesNotAlarm() {
+        List<FlapDamper.Sample> samples = new ArrayList<>();
+        samples.add(at(0, 3.5));
+        samples.add(at(181, 4.5));
+
+        assertThat(fireLow(samples)).isFalse();
     }
 
     @Test
@@ -156,8 +186,8 @@ public class FlapDamperTest {
 
     private static List<FlapDamper.Sample> oscillation(int untilSecond) {
         List<FlapDamper.Sample> samples = new ArrayList<>();
-        for (int second = 0; second <= untilSecond; second += 300) {
-            samples.add(at(second, second / 300 % 2 == 0 ? 3.9 : 4.1));
+        for (int second = 0; second <= untilSecond; second += 60) {
+            samples.add(at(second, second / 60 % 2 == 0 ? 3.9 : 4.1));
         }
         return samples;
     }

@@ -634,7 +634,7 @@ public class AlertType extends Model {
         if (!in_time_frame() || !active) {
             return false;
         }
-        if (!flap_damper) {
+        if (!flap_damper || !Pref.getBooleanDefaultFalse("libre_one_minute")) {
             return beyond_threshold(bg) || trending_to_threshold(bg);
         }
         List<FlapDamper.Sample> samples = flapSamples(bg);

@@ -20,6 +20,9 @@ import java.util.List;
  * reading remains, the alarm fires. If that worst reading was the only one,
  * it was a spike and the alarm does not fire.
  *
+ * If the newest reading arrives more than three minutes after the previous one,
+ * the alarm uses that newest value immediately.
+ *
  * Keep the app and wear copies of this class the same.
  */
 public final class FlapDamper {
@@ -33,6 +36,8 @@ public final class FlapDamper {
             this.value = value;
         }
     }
+
+    static final long DATA_GAP_MS = 3 * 60 * 1000L;
 
     private FlapDamper() {
     }
@@ -49,7 +54,7 @@ public final class FlapDamper {
         if (ordered.isEmpty()) {
             return false;
         }
-        if (delaySeconds < 1) {
+        if (delaySeconds < 1 || readingGap(ordered)) {
             return beyond(above, threshold, ordered.get(ordered.size() - 1).value);
         }
         long delayMs = delaySeconds * 1000L;
@@ -92,6 +97,14 @@ public final class FlapDamper {
             }
         });
         return ordered;
+    }
+
+    private static boolean readingGap(List<Sample> ordered) {
+        int last = ordered.size() - 1;
+        if (last < 1) {
+            return false;
+        }
+        return ordered.get(last).timestampMs - ordered.get(last - 1).timestampMs > DATA_GAP_MS;
     }
 
     static boolean confirmedBeyond(List<Sample> ordered, boolean above, double threshold, long delayMs) {
