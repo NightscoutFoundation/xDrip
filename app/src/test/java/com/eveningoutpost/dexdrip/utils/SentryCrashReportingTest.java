@@ -16,6 +16,8 @@ import static com.google.common.truth.Truth.assertWithMessage;
 /**
  * Tests for SentryCrashReporting tag-building and gate logic.
  * Package-private methods are accessible because this class is in the same package.
+ *
+ * @author Asbjørn Aarrestad - 2026.04
  */
 public class SentryCrashReportingTest extends RobolectricTestWithConfig {
 
@@ -59,6 +61,25 @@ public class SentryCrashReportingTest extends RobolectricTestWithConfig {
                 .that(options.isSendDefaultPii()).isFalse();
     }
 
+    /** The crash-only settings from master: no sessions, no tracing, uncaught exceptions still reported. */
+    @Test
+    public void configureOptions_crashOnlySettings_areApplied() {
+        // :: Setup — start from the opposite of each setting to prove it is set explicitly
+        SentryAndroidOptions options = new SentryAndroidOptions();
+        options.setEnableSessionTracking(true);
+        options.setTracesSampleRate(1.0);
+        options.setEnableUncaughtExceptionHandler(false);
+
+        // :: Act
+        SentryCrashReporting.configureOptions(options);
+
+        // :: Verify
+        assertWithMessage("session tracking off").that(options.isEnableSessionTracking()).isFalse();
+        assertWithMessage("no trace sampling").that(options.getTracesSampleRate()).isNull();
+        assertWithMessage("no trace sampler").that(options.getTracesSampler()).isNull();
+        assertWithMessage("uncaught exceptions reported").that(options.isEnableUncaughtExceptionHandler()).isTrue();
+    }
+
     // :: shouldSendWeeklyStatus
 
     @Test
@@ -66,8 +87,11 @@ public class SentryCrashReportingTest extends RobolectricTestWithConfig {
         // :: Setup
         Pref.setBoolean("enable_telemetry", false);
 
+        // :: Act
+        boolean send = SentryCrashReporting.shouldSendWeeklyStatus();
+
         // :: Verify
-        assertWithMessage("gate off when telemetry disabled").that(SentryCrashReporting.shouldSendWeeklyStatus()).isFalse();
+        assertWithMessage("gate off when telemetry disabled").that(send).isFalse();
     }
 
     @Test
@@ -75,8 +99,11 @@ public class SentryCrashReportingTest extends RobolectricTestWithConfig {
         // :: Setup
         Pref.setBoolean("enable_telemetry", true);
 
+        // :: Act
+        boolean send = SentryCrashReporting.shouldSendWeeklyStatus();
+
         // :: Verify
-        assertWithMessage("gate on when telemetry enabled").that(SentryCrashReporting.shouldSendWeeklyStatus()).isTrue();
+        assertWithMessage("gate on when telemetry enabled").that(send).isTrue();
     }
 
     // :: Uploaders

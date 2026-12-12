@@ -70,6 +70,10 @@ public class SentryCrashReporting {
         options.enableAllAutoBreadcrumbs(false);
         options.setEnableActivityLifecycleBreadcrumbs(false);
         options.setEnableSystemEventBreadcrumbs(false);
+        options.setEnableSessionTracking(false);
+        options.setTracesSampleRate(null);
+        options.setTracesSampler(null);
+        options.setEnableUncaughtExceptionHandler(true);
         options.setSendDefaultPii(false);
         // options.setEnableAutoSessionTracking(true);
         // options.setEnableRootCheck(false);
