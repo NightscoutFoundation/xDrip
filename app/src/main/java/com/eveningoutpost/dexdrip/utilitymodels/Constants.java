@@ -10,6 +10,9 @@ public class Constants {
     public static final double MMOLL_TO_MGDL = 18.01559; //
     public static final double MGDL_TO_MMOLL = 1 / MMOLL_TO_MGDL;
 
+    // TODO use this in Preferences instead of 35 and 36 as well
+    public static final double UNIT_DEDUCTION_THRESHOLD = 29;
+
 
     public static final long SECOND_IN_MS = 1_000;
     public static final long MINUTE_IN_MS = 60_000;
@@ -59,6 +62,7 @@ public class Constants {
     public static final int BACKUP_ACTIVITY_ID = 1029;
     public static final int CARELINK_SERVICE_FAILOVER_ID = 1030;
     public static final int GLUPRO_SERVICE_FAILOVER_ID = 1031;
+    public static final int LI3_SERVICE_FAILOVER_ID = 1032;
 
     static final int NIGHTSCOUT_ERROR_NOTIFICATION_ID = 2001;
     public static final int HEALTH_CONNECT_RESPONSE_ID = 2002;
@@ -67,6 +71,8 @@ public class Constants {
     public static final int SENSORY_EXPIRY_NOTIFICATION_ID = 2003;
     public static final int OUT_OF_RANGE_GLUCOSE_ENTRY_ID = 2004; // Preference setting out of range
     public static final int XDRIP_UPDATE_NOTIFICATION_ID = 2005;
+    public static final int LI3_CREDENTIAL_NOTIFICATION_ID = 2006;
+    public static final int LI3_LOCATION_NOTIFICATION_ID = 2007;
 
     // increments from this start number
     public static final int INCOMPATIBLE_BASE_ID = 5000;
@@ -84,5 +90,9 @@ public class Constants {
     public static final int LIBREPRO_HEADER2_SIZE = 32;
     public static final int LIBREPRO_HEADER3_SIZE = 104;
     public static final int MAX_READINGS_PER_HOUR = 60; // Upper bound on readings per hour xDrip may receive
+
+    // Sound
+    public static final float MIN_ALERT_VOLUME = 0.4f; // The lowest volume xDrip can use for an alert.
+    public static final float MIN_ALARM_VOLUME = 0.6f; // The lowest volume xDrip can use for a critical (persistent high or missed reading) alarm.
 
 }

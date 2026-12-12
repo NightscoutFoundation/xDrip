@@ -600,11 +600,6 @@
                 android:title="@string/title_public_notifications" />
             <CheckBoxPreference
                 android:defaultValue="true"
-                android:key="plus_extra_features"
-                android:summary="@string/show_test_features"
-                android:title="@string/parakeet_and_extra_features" />
-            <CheckBoxPreference
-                android:defaultValue="true"
                 android:key="plus_show_reminders"
                 android:summary="@string/show_reminder_features"
                 android:title="@string/enable_reminder_features" />
@@ -934,12 +929,20 @@
                 android:summary="@string/summary_plus_accept_follower_actions"
                 android:title="@string/title_plus_accept_follower_actions" />
             <SwitchPreference
-                android:defaultValue="false"
+                android:defaultValue="true"
                 android:key="use_xdrip_cloud_sync"
                 android:summary="@string/summary_plus_xdrip_cloud"
                 android:switchTextOff="@string/short_off_text_for_switches"
                 android:switchTextOn="@string/short_on_text_for_switches"
                 android:title="@string/use_xdrip_cloud" />
+            <SwitchPreference
+                android:defaultValue="false"
+                android:dependency="use_xdrip_cloud_sync"
+                android:key="xdrip_cloud_tls"
+                android:summary="Experimental setting to use an alternate TLS encryption mode - still in testing"
+                android:switchTextOff="@string/short_off_text_for_switches"
+                android:switchTextOn="@string/short_on_text_for_switches"
+                android:title="Use TLS connection" />
             <CheckBoxPreference
                 android:defaultValue="true"
                 android:key="plus_follower_save_power"
@@ -961,12 +964,6 @@
                 android:switchTextOff="@string/short_off_text_for_switches"
                 android:switchTextOn="@string/short_on_text_for_switches"
                 android:title="@string/title_libre_whole_house_collector" />
-            <CheckBoxPreference
-                android:defaultValue="true"
-                android:dependency="plus_follow_master"
-                android:key="plus_follow_geolocation"
-                android:summary="@string/send_parakeet_map_location_to_followers"
-                android:title="@string/sync_parakeet_geolocation" />
             <PreferenceScreen
                 android:key="xdrip_plus_remote_snooze_settings"
                 android:summary="@string/remote_snoozes"

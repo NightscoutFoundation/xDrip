@@ -11,7 +11,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.AsyncTask;
 import android.os.PowerManager;
-import android.preference.PreferenceManager;
+import androidx.preference.PreferenceManager;
 import android.provider.BaseColumns;
 
 import com.activeandroid.Model;
@@ -48,7 +48,6 @@ import com.eveningoutpost.dexdrip.xdrip;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.annotations.Expose;
-import com.google.gson.internal.bind.DateTypeAdapter;
 import com.squareup.wire.Wire;
 
 import org.json.JSONException;
@@ -1144,6 +1143,10 @@ public class BgReading extends Model implements ShareUploadableBg {
         return raw_data == SPECIAL_G5_PLACEHOLDER;
     }
 
+    public boolean isRawAvailable() {
+        return raw_data > 0;
+    }
+
     public boolean isRemote() {
         return filtered_data == SPECIAL_REMOTE_PLACEHOLDER;
     }
@@ -1197,6 +1200,14 @@ public class BgReading extends Model implements ShareUploadableBg {
             return bgr;
         } else {
             return existing;
+        }
+    }
+
+    public static void bgReadingInsertFromWebFollow(double calculated_value, long timestamp) {
+        final BgReading bgr = bgReadingInsertFromG5(calculated_value, timestamp, null);
+        if (bgr != null) {
+            bgr.source_info = "Web Follow";
+            bgr.save();
         }
     }
 
@@ -1876,7 +1887,6 @@ public class BgReading extends Model implements ShareUploadableBg {
     public String toS() {
         Gson gson = new GsonBuilder()
                 .excludeFieldsWithoutExposeAnnotation()
-                .registerTypeAdapter(Date.class, new DateTypeAdapter())
                 .serializeSpecialFloatingPointValues()
                 .create();
         return gson.toJson(this);

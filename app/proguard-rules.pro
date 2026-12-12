@@ -246,8 +246,5 @@
 -dontwarn org.apache.http.impl.client.HttpClientBuilder
 -dontwarn org.apache.http.impl.conn.SystemDefaultRoutePlanner
 
-# Nocturne SDK: gson serializes generated models reflectively; gson 2.8.x ships
-# no R8 rules for @SerializedName, so keep model fields and the invoker classes
--keep class org.nightscoutfoundation.nocturne.model.** { *; }
--keep class org.nightscoutfoundation.nocturne.JSON { *; }
+# Nocturne SDK: nocturne-java 0.4.0+ ships its own R8 consumer rules for its models
 -dontwarn org.openapitools.jackson.nullable.**
