@@ -126,8 +126,10 @@ public class ActiveBgAlert extends Model {
             Log.d(TAG, "alertTypegetOnly did not find the active alert as part of existing alerts. returning null");
             // A lookup does not delete the active alert. A test alert has no stored type; it
             // used to be deleted the moment it started and so could not be snoozed. An active
-            // alert without a type is cleared at the next evaluation in Notifications
-            // (startAlert / stopAlert), or by ClockTick.
+            // alert without a type is replaced when Notifications raises a real alert
+            // (startAlert). Without a real alert it is cleared by the first evaluation after
+            // its next alert time has passed, or at once when there is no current reading
+            // (stopAlert). ClockTick is not reached for it.
             return null;
         }
         if(!alert.uuid.equals(aba.alert_uuid)) {

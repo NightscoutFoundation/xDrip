@@ -648,7 +648,7 @@ public class AlertPlayer {
         Log.ueh(TAG, contentLog); // Glucose level alert log
 
         // When a full-screen presentation is wanted (override silent mode or Wake Screen),
-        // target the full-screen intent at the lock-screen snooze screen. It previously
+        // target the full-screen intent at the lock-screen alert screen. It previously
         // targeted Home, only for override-silent alerts with an audible profile, and stayed
         // behind the keyguard. The system only fires a full-screen intent while the screen
         // is off or the keyguard is showing.
@@ -707,7 +707,7 @@ public class AlertPlayer {
         mNotifyMgr.notify(Notifications.exportAlertNotificationId, XdripNotificationCompat.build(builder));
 
         if (SnoozeLockScreenActivity.screenOffOrLocked(context)) {
-            // screen off or device locked - show the snooze screen above the lock screen
+            // screen off or device locked - show the alert screen above the lock screen
             // directly when possible (the full-screen intent above is the fallback)
             SnoozeLockScreenActivity.launchIfWanted(context, overrideSilent);
         } else {

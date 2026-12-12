@@ -205,12 +205,14 @@ public class SnoozeActivity extends ActivityWithMenu {
 
     /**
      * The screens that come up by themselves when an alert fires (the overlay snooze screen
-     * and the lock-screen alert screen) must never stay up for an alert that has already
-     * been handled elsewhere (notification, watch, remote, automation, glucose recovery).
-     * Instead of hooking into AlertPlayer, the screen checks the alert state itself once a
-     * second while it is in the foreground and runs the given action (normally finish())
-     * when the alert is no longer alerting. The alert sound has already stopped by then, so
-     * the delay of at most a second is harmless.
+     * and the lock-screen alert screen) must not stay up for an alert that has already been
+     * handled elsewhere (notification, watch, remote, automation). Instead of hooking into
+     * AlertPlayer, the screen checks the alert state itself once a second while it is in the
+     * foreground and runs the given action (normally finish()) when the alert is no longer
+     * alerting. After a snooze that is within a second, and the sound has already stopped.
+     * "Alerting" means an active alert that is not snoozed, whether or not it is sounding:
+     * after glucose recovery the screen stays until Notifications clears the alert, at its
+     * next re-raise time.
      */
     public static class AlertEndWatcher {
         private static final long INTERVAL_MS = 1000;

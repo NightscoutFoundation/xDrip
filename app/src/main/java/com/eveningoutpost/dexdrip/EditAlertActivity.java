@@ -959,7 +959,7 @@ public class EditAlertActivity extends ActivityWithMenu {
             // Fire the test alert after a short delay instead of immediately, so that there is
             // time to switch to another app or turn the screen off and see the snooze screen
             // over other apps or the alert screen on the lock screen. Pressing again within
-            // the delay restarts it.
+            // the delay restarts the delay; the test still uses the settings of the first press.
             final String name = alertText.getText().toString();
             final double thresholdFinal = threshold;
             final boolean allDayFinal = allDay;
