@@ -95,6 +95,14 @@ public class SnoozeOverlayActivity extends SnoozeActivity {
         lockNavigationDrawer();
     }
 
+    // A re-raise, or a more severe alert that replaces the first one, reaches this running
+    // instance without onCreate: show the alert that is active now, with its own snooze time.
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        displayStatus();
+    }
+
     @Override
     protected void applyThemeChoice() {
         // keep the floating SnoozeOverlayTheme from the manifest; an opaque fullscreen theme
