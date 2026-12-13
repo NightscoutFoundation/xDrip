@@ -20,6 +20,7 @@ import com.eveningoutpost.dexdrip.utilitymodels.Constants;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
 import com.eveningoutpost.dexdrip.calibrations.CalibrationAbstract;
 import com.eveningoutpost.dexdrip.utils.ActivityWithMenu;
+import com.eveningoutpost.dexdrip.utils.DexCollectionType;
 
 import java.text.DateFormat;
 import java.text.DecimalFormat;
@@ -134,6 +135,7 @@ public class CalibrationGraph extends ActivityWithMenu {
         Axis axisX = new Axis();
         Axis axisY = new Axis().setHasLines(true);
         axisX.setName(getString(R.string.axis_x_raw_value));
+        axisX.setName(getString(DexCollectionType.offersRawValues() ? R.string.axis_x_raw_value : R.string.axis_x_official_value));
         axisY.setName(getString(R.string.axis_y_glucose_mgdl_mmol, (doMgdl ? "mg/dl" : "mmol/l")));
 
 
