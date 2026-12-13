@@ -155,9 +155,9 @@ public class BgToSpeech implements NamedSliderProcessor {
 
         // TODO does some of this need unifying from best glucose etc?
         final DecimalFormat df = new DecimalFormat("#");
-        if (value >= 400) {
+        if (value >= BgReading.BG_READING_MAXIMUM_VALUE) {
             text = xdrip.getAppContext().getString(R.string.high);
-        } else if (value >= 40) {
+        } else if (value >= BgReading.BG_READING_MINIMUM_VALUE) {
             if (doMgdl) {
                 df.setMaximumFractionDigits(0);
                 text = df.format(value);
@@ -177,7 +177,7 @@ public class BgToSpeech implements NamedSliderProcessor {
             }
             if (delta_name != null) text += " " + mungeDeltaName(delta_name);
             if (bg_to_speech_repeat_twice) text = text + TWICE_DELIMITER + text;
-        } else if (value > 12) {
+        } else if (value > 12 || !DexCollectionType.getDexCollectionType().equals(DexCollectionType.DexcomG5)) {
             text = xdrip.getAppContext().getString(R.string.low);
         } else {
             text = xdrip.getAppContext().getString(R.string.error);

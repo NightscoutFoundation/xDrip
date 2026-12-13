@@ -262,9 +262,9 @@ public class BgReading extends Model implements ShareUploadableBg {
         final String unit = Pref.getString("units", "mgdl");
         final DecimalFormat df = new DecimalFormat("#");
         final double this_value = getDg_mgdl();
-        if (this_value >= 400) {
+        if (this_value >= BG_READING_MAXIMUM_VALUE) {
             return "HIGH";
-        } else if (this_value >= 40) {
+        } else if (this_value >= BG_READING_MINIMUM_VALUE) {
             if (unit.equals("mgdl")) {
                 df.setMaximumFractionDigits(0);
                 return df.format(this_value);
