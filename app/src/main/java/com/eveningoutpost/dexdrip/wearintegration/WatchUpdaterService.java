@@ -199,6 +199,7 @@ public class WatchUpdaterService extends WearableListenerService implements
         Intent intent = new Intent(context, Home.class);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         intent.putExtra(extra, text);
+        Home.markInternal(intent);
         context.startActivity(intent);
     }
 

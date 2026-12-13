@@ -215,8 +215,16 @@ public class Pusher {
     private void establishConnection() throws IOException {
         log("establishConnection");
         status("Connecting");
-        clientSocket = new Socket();
-        clientSocket.connect(new InetSocketAddress(getBestServerAddress(), PORT), CONNECT_TIMEOUT);
+        final String address = getBestServerAddress(CloudTls.enabled());
+        if (CloudTls.enabled()) {
+            log("Using TLS transport on port " + CloudTls.TLS_PORT);
+            status("TLS connecting");
+            clientSocket = CloudTls.connect(address, CloudTls.TLS_PORT, CONNECT_TIMEOUT);
+            status("TLS established");
+        } else {
+            clientSocket = new Socket();
+            clientSocket.connect(new InetSocketAddress(address, PORT), CONNECT_TIMEOUT);
+        }
         bis = new BufferedInputStream(clientSocket.getInputStream());
         bos = new BufferedOutputStream(clientSocket.getOutputStream());
         clientSocket.setSoTimeout(READ_TIMEOUT_MS);
