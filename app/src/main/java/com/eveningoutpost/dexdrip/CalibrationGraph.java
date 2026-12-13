@@ -134,7 +134,6 @@ public class CalibrationGraph extends ActivityWithMenu {
         }
         Axis axisX = new Axis();
         Axis axisY = new Axis().setHasLines(true);
-        axisX.setName(getString(R.string.axis_x_raw_value));
         axisX.setName(getString(DexCollectionType.offersRawValues() ? R.string.axis_x_raw_value : R.string.axis_x_official_value));
         axisY.setName(getString(R.string.axis_y_glucose_mgdl_mmol, (doMgdl ? "mg/dl" : "mmol/l")));
 
