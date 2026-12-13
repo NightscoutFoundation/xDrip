@@ -14,6 +14,7 @@ import static com.eveningoutpost.dexdrip.utilitymodels.Constants.HOUR_IN_MS;
 import static com.eveningoutpost.dexdrip.utilitymodels.Constants.MINUTE_IN_MS;
 import static com.eveningoutpost.dexdrip.utilitymodels.Constants.SECOND_IN_MS;
 import static com.eveningoutpost.dexdrip.utils.DexCollectionType.GluPro;
+import static com.eveningoutpost.dexdrip.utils.DexCollectionType.Li3;
 import static com.eveningoutpost.dexdrip.utils.DexCollectionType.LibreAlarm;
 import static com.eveningoutpost.dexdrip.utils.DexCollectionType.Medtrum;
 import static com.eveningoutpost.dexdrip.xdrip.gs;
@@ -152,6 +153,7 @@ import com.eveningoutpost.dexdrip.ui.graphic.ITrendArrow;
 import com.eveningoutpost.dexdrip.ui.graphic.TrendArrowFactory;
 import com.eveningoutpost.dexdrip.utils.ActivityWithMenu;
 import com.eveningoutpost.dexdrip.utils.BgToSpeech;
+import com.eveningoutpost.dexdrip.utils.CipherUtils;
 import com.eveningoutpost.dexdrip.utils.DatabaseUtil;
 import com.eveningoutpost.dexdrip.utils.DexCollectionType;
 import com.eveningoutpost.dexdrip.utils.DisplayQRCode;
@@ -204,6 +206,10 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
     private final static boolean d = false;
     private static final int MAX_INSULIN_PROFILES = 3;
     public final int maxInsulinProfiles = MultipleInsulins.isEnabled() ? MAX_INSULIN_PROFILES : 0;
+    // Voice and watch extras are only handled when the intent carries this token. xDrip's own senders add it
+    // with markInternal; it is created once per installation and kept in PersistentStore.
+    private static final String INTERNAL_TOKEN_EXTRA = "xdrip-internal-token";
+    private static final String INTERNAL_TOKEN_STORE_KEY = "home-internal-token";
     public final static String START_SPEECH_RECOGNITION = "START_APP_SPEECH_RECOGNITION";
     public final static String START_TEXT_RECOGNITION = "START_APP_TEXT_RECOGNITION";
     public final static String CREATE_TREATMENT_NOTE = "CREATE_TREATMENT_NOTE";
@@ -723,6 +729,7 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
     private synchronized void processFingerStickCalibration(final double glucosenumber, final double timeoffset, boolean dontask) {
         JoH.clearCache();
         UserError.Log.uel(TAG, "Processing Finger stick Calibration with values: glucose: " + glucosenumber + " timeoffset: " + timeoffset + " full auto: " + dontask);
+        if (DexCollectionType.isNoCalibration()) return; // no calibration for this data source (at least, not yet)
         if (glucosenumber > 0) {
 
             if (timeoffset < 0) {
@@ -790,7 +797,8 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
             Log.d(TAG, "Creating blood test record from input data");
             BloodTest.createFromCal(glucosenumber, timeoffset, "Manual Entry");
             GcmActivity.syncBloodTests();
-            if (!Pref.getBooleanDefaultFalse("bluetooth_meter_for_calibrations_auto")) { // If automatic calibration is disabled
+            if (!Pref.getBooleanDefaultFalse("bluetooth_meter_for_calibrations_auto") // If automatic calibration is disabled
+                    && !DexCollectionType.isNoCalibration()) { // and the data source can be calibrated
                 if (calibration_type.equals("ask")) {
                     AlertDialog.Builder builder = new AlertDialog.Builder(this);
                     builder.setTitle(gs(R.string.use_bg_for_calibration));
@@ -955,19 +963,46 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
         staticRefreshBGCharts();
     }
 
+    /** Marks an intent to Home as sent from inside xDrip, so its voice and watch commands are accepted. */
+    public static Intent markInternal(final Intent intent) {
+        return intent.putExtra(INTERNAL_TOKEN_EXTRA, internalToken());
+    }
+
+    private static boolean isInternal(final Bundle bundle) {
+        final String token = bundle.getString(INTERNAL_TOKEN_EXTRA);
+        return token != null && !token.isEmpty() && token.equals(internalToken());
+    }
+
+    private static synchronized String internalToken() {
+        String token = PersistentStore.getString(INTERNAL_TOKEN_STORE_KEY, "");
+        if (token.isEmpty()) {
+            token = CipherUtils.getRandomHexKey();
+            PersistentStore.setString(INTERNAL_TOKEN_STORE_KEY, token);
+        }
+        return token;
+    }
+
     private void processIncomingBundle(Bundle bundle) {
         Log.d(TAG, "Processing incoming bundle");
         if (bundle != null) {
-            String receivedText = bundle.getString(WatchUpdaterService.WEARABLE_VOICE_PAYLOAD);
+            final boolean internal = isInternal(bundle);
+            if (!internal && (bundle.getString(WatchUpdaterService.WEARABLE_VOICE_PAYLOAD) != null
+                    || bundle.getString(WatchUpdaterService.WEARABLE_APPROVE_TREATMENT) != null
+                    || bundle.getString(WatchUpdaterService.WEARABLE_CANCEL_TREATMENT) != null)) {
+                if (JoH.ratelimit("home-unmarked-command", 60)) {
+                    UserError.Log.d(TAG, "Ignoring voice or watch extras without the internal token");
+                }
+            }
+            String receivedText = internal ? bundle.getString(WatchUpdaterService.WEARABLE_VOICE_PAYLOAD) : null;
             if (receivedText != null) {
                 voiceRecognitionText.setText(receivedText);
                 voiceRecognitionText.setVisibility(View.VISIBLE);
                 last_speech_time = JoH.ts();
                 naturalLanguageRecognition(receivedText);
             }
-            if (bundle.getString(WatchUpdaterService.WEARABLE_APPROVE_TREATMENT) != null || watchkeypad)
+            if (internal && (bundle.getString(WatchUpdaterService.WEARABLE_APPROVE_TREATMENT) != null || watchkeypad))
                 processAndApproveTreatment();
-            else if (bundle.getString(WatchUpdaterService.WEARABLE_CANCEL_TREATMENT) != null)
+            else if (internal && bundle.getString(WatchUpdaterService.WEARABLE_CANCEL_TREATMENT) != null)
                 cancelTreatment();
             else if (bundle.getString(Home.START_SPEECH_RECOGNITION) != null) promptSpeechInput();
             else if (bundle.getString(Home.START_TEXT_RECOGNITION) != null) promptTextInput_old();
@@ -1124,6 +1159,7 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
         intent.putExtra(extra, text);
         intent.putExtra(extra + "2", even_more);
         if (even_even_more.length() > 0) intent.putExtra(extra + "3", even_even_more);
+        markInternal(intent);
         Log.e("xxxxx", "calling startActivity");
         context.startActivity(intent);
     }
@@ -2491,7 +2527,7 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
             displayCurrentInfo();
             Inevitable.task("home-notifications-start", 5000, Notifications::start);
             // TODO add dexcollectiontype set handling for these
-        } else if (!alreadyDisplayedBgInfoCommon && (collector == LibreAlarm || collector == Medtrum || collector == GluPro)) {
+        } else if (!alreadyDisplayedBgInfoCommon && (collector == LibreAlarm || collector == Medtrum || collector == GluPro || collector == Li3)) {
             updateCurrentBgInfoCommon(collector, notificationText);
         }
         if (collector.equals(DexCollectionType.Disabled)) {
@@ -2736,7 +2772,7 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
         }
 
         // we can't use the Dex related code below so we handle things here
-        if (DexCollectionType.getDexCollectionType() == GluPro) {
+        if (DexCollectionType.getDexCollectionType() == GluPro || DexCollectionType.getDexCollectionType() == Li3) {
             displayCurrentInfo();
             return;
         }

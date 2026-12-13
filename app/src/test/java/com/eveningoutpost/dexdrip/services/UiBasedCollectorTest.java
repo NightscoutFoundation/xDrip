@@ -7,6 +7,7 @@ import com.eveningoutpost.dexdrip.models.BgReading;
 import com.eveningoutpost.dexdrip.models.JoH;
 import com.eveningoutpost.dexdrip.utilitymodels.Constants;
 import com.eveningoutpost.dexdrip.utilitymodels.PersistentStore;
+import com.eveningoutpost.dexdrip.utilitymodels.Pref;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -81,13 +82,37 @@ public class UiBasedCollectorTest extends RobolectricTestWithConfig {
     public void parseIoBMiniMedTest() {
         val i = new UiBasedCollector();
 
-        val valid = "2.400 U";
-        val invalidNoUnit = "2.400";
-        val invalidExtraText = "Active Insulin 2.400 U";
+        // Basic variations
+        assertWithMessage("one decimal place").that(i.parseIoB("0.8 U")).isEqualTo(0.8);
+        assertWithMessage("two decimal places").that(i.parseIoB("3.65 IE")).isEqualTo(3.65);
+        assertWithMessage("three decimal places").that(i.parseIoB("7.975 J")).isEqualTo(7.975);
+        assertWithMessage("more insulin").that(i.parseIoB("37.4 e")).isEqualTo(37.4);
 
-        assertWithMessage("valid MiniMed IoB message").that(i.parseIoB(valid)).isEqualTo(2.4);
-        assertWithMessage("invalid IoB message (no unit)").that(i.parseIoB(invalidNoUnit)).isNull();
-        assertWithMessage("invalid IoB message (extra text)").that(i.parseIoB(invalidExtraText)).isNull();
+        // Test all locales
+        assertWithMessage("locales en,el,ja,pt,pt-rBR").that(i.parseIoB("1.234 U")).isEqualTo(1.234);
+        assertWithMessage("locales es,fi,fr,it,lt,lv,mk,ro").that(i.parseIoB("1,234 U")).isEqualTo(1.234);
+        assertWithMessage("locales da,hu,nl,sl,sv").that(i.parseIoB("1,234 E")).isEqualTo(1.234);
+        assertWithMessage("locales cs,hr,sr").that(i.parseIoB("1,234 J")).isEqualTo(1.234);
+        assertWithMessage("locales nb,nn").that(i.parseIoB("1,234 e")).isEqualTo(1.234);
+        assertWithMessage("locales et,tr").that(i.parseIoB("1,234 Ü")).isEqualTo(1.234);
+        assertWithMessage("locales ko,zh").that(i.parseIoB("1.234U")).isEqualTo(1.234);
+        assertWithMessage("locale de").that(i.parseIoB("1,234 IE")).isEqualTo(1.234);
+        assertWithMessage("locale pl").that(i.parseIoB("1,234 j")).isEqualTo(1.234);
+        assertWithMessage("locale sk").that(i.parseIoB("1,234 j.")).isEqualTo(1.234);
+        assertWithMessage("locale ru").that(i.parseIoB("1,234 Ед.")).isEqualTo(1.234);
+        assertWithMessage("locale uk").that(i.parseIoB("1,234 Од.")).isEqualTo(1.234);
+        assertWithMessage("locale bg").that(i.parseIoB("1,234 единици")).isEqualTo(1.234);
+        assertWithMessage("locale iw").that(i.parseIoB("1.234 \u05D9\u05D7'")).isEqualTo(1.234);  // 1.234 יח'
+        assertWithMessage("locale ar 1").that(i.parseIoB("1.234 \u0648")).isEqualTo(1.234);  // 1.234 و
+        assertWithMessage("locale ar 2").that(i.parseIoB("\u0661\u066B\u0662\u0663\u0664 \u0648")).isEqualTo(1.234);  // ١٫٢٣٤ و
+
+        // Some invalid variants
+        assertWithMessage("missing unit").that(i.parseIoB("1.234")).isNull();
+        assertWithMessage("unexpected prefix").that(i.parseIoB("Active Insulin 1.234 U")).isNull();
+        assertWithMessage("invalid unit").that(i.parseIoB("1.234 X")).isNull();
+        assertWithMessage("no accidental wildcard").that(i.parseIoB("1,234 jx")).isNull();
+        assertWithMessage("missing space").that(i.parseIoB("1,234IE")).isNull();
+        assertWithMessage("integer value").that(i.parseIoB("5")).isNull();
     }
 
     // standard 5 minute apart readings are all accepted
@@ -260,6 +285,50 @@ public class UiBasedCollectorTest extends RobolectricTestWithConfig {
         // :: Verify - 11th same value rejected by jam detection
         assertWithMessage("11th identical value rejected by jam detection")
                 .that(ui.handleNewValue(start + Constants.MINUTE_IN_MS * 10 * 10, 100)).isFalse();
+    }
+
+    @Test
+    public void tryExtractStringUnitTest() {
+        val ui = new UiBasedCollector();
+
+        // 1. Explicit unit in notification text (package name has no unit)
+        ui.lastPackage = "com.example.cgm";
+        assertWithMessage("explicit mmol decimal").that(ui.tryExtractString("5.5 mmol/L")).isEqualTo(99);
+        assertWithMessage("explicit mmol integer").that(ui.tryExtractString("5 mmol/L")).isEqualTo(90);
+        assertWithMessage("explicit mg/dL").that(ui.tryExtractString("110 mg/dL")).isEqualTo(110);
+
+        // 2. Unit encoded in package name (notification text has no unit)
+        ui.lastPackage = "com.example.cgm.mmol";
+        assertWithMessage("mmol package decimal").that(ui.tryExtractString("6.0")).isEqualTo(108);
+        assertWithMessage("mmol package integer").that(ui.tryExtractString("6")).isEqualTo(108);
+
+        ui.lastPackage = "com.example.cgm.mmoll";
+        assertWithMessage("mmoll package decimal").that(ui.tryExtractString("6.0")).isEqualTo(108);
+
+        ui.lastPackage = "com.example.cgm.mgdl";
+        assertWithMessage("mgdl package integer").that(ui.tryExtractString("115")).isEqualTo(115);
+
+        // 3. Explicit unit in notification text overrides opposite unit in package name
+        ui.lastPackage = "com.example.cgm.mmol";
+        assertWithMessage("explicit mg/dL overrides mmol package").that(ui.tryExtractString("115 mg/dL")).isEqualTo(115);
+        assertWithMessage("unitless > 29 rejected on mmol package").that(ui.tryExtractString("115")).isEqualTo(-1);
+
+        ui.lastPackage = "com.example.cgm.mgdl";
+        assertWithMessage("explicit mmol overrides mgdl package").that(ui.tryExtractString("5.5 mmol/L")).isEqualTo(99);
+        assertWithMessage("unitless decimal < 29 accepted as mmol on mgdl package").that(ui.tryExtractString("10.1")).isEqualTo(182);
+
+        // 4. Neither package name nor notification text includes unit (deduced by decimal & threshold 29)
+        ui.lastPackage = "com.example.cgm";
+        assertWithMessage("unitless dot decimal < 29").that(ui.tryExtractString("6.2")).isEqualTo(112);
+        assertWithMessage("unitless comma decimal < 29").that(ui.tryExtractString("6,2")).isEqualTo(112);
+        assertWithMessage("unitless integer > 29").that(ui.tryExtractString("110")).isEqualTo(110);
+        assertWithMessage("unitless integer just above threshold").that(ui.tryExtractString("30")).isEqualTo(30);
+
+        // 5. False-positive safeguards (should return -1)
+        assertWithMessage("bare integer < 29 without explicit mmol").that(ui.tryExtractString("5")).isEqualTo(-1);
+        assertWithMessage("integer equal to threshold 29").that(ui.tryExtractString("29")).isEqualTo(-1);
+        assertWithMessage("decimal equal to threshold 29").that(ui.tryExtractString("29.0")).isEqualTo(-1);
+        assertWithMessage("decimal > 29").that(ui.tryExtractString("110.0")).isEqualTo(-1);
     }
 
 }
