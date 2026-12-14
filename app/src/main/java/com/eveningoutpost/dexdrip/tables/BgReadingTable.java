@@ -143,7 +143,7 @@ public class BgReadingTable extends BaseListActivity implements NavigationDrawer
             if (bgReading.isBackfilled()) {
                 tag.raw_data_slope.setText(("Backfilled " + sourceInfo).trim());
             } else if (bgReading.isRawAvailable()) {
-                final String label = DexCollectionType.offersRawValues() ? "Raw: " : "Official: ";
+                final String label = bgReading.cal_in_is_raw ? "Raw: " : "Official: ";
                 tag.raw_data_slope.setText((label + JoH.qs(bgReading.raw_data, 2) + " " + sourceInfo).trim());
             } else {
                 tag.raw_data_slope.setText(sourceInfo);

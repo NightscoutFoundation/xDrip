@@ -171,6 +171,12 @@ public class BgReading extends Model implements ShareUploadableBg {
     @Column(name = "raw_calculated")
     public double raw_calculated;
 
+    // True: Calibration input is raw.
+    // False: Calibration input is official factory-calibrated.
+    @Expose
+    @Column(name = "cal_in_is_raw")
+    public boolean cal_in_is_raw;
+
     @Expose
     @Column(name = "hide_slope")
     public boolean hide_slope;
@@ -199,7 +205,8 @@ public class BgReading extends Model implements ShareUploadableBg {
         final String[] updates = new String[]{"ALTER TABLE BgReadings ADD COLUMN dg_mgdl REAL;",
                 "ALTER TABLE BgReadings ADD COLUMN dg_slope REAL;",
                 "ALTER TABLE BgReadings ADD COLUMN dg_delta_name TEXT;",
-                "ALTER TABLE BgReadings ADD COLUMN source_info TEXT;"};
+                "ALTER TABLE BgReadings ADD COLUMN source_info TEXT;",
+                "ALTER TABLE BgReadings ADD COLUMN cal_in_is_raw INTEGER DEFAULT 0;"};
         for (String patch : updates) {
             try {
                 SQLiteUtils.execSql(patch);
@@ -351,6 +358,7 @@ public class BgReading extends Model implements ShareUploadableBg {
                 bgReading.calibration = calibration;
                 bgReading.calibration_uuid = calibration.uuid;
                 bgReading.raw_data = (sensorRecord.getUnfiltered() / 1000);
+                bgReading.cal_in_is_raw = DexCollectionType.offersRawValues();
                 bgReading.filtered_data = (sensorRecord.getFiltered() / 1000);
                 bgReading.timestamp = sensorRecord.getSystemTime().getTime() + addativeOffset;
                 if (bgReading.timestamp > new Date().getTime()) {
@@ -506,6 +514,7 @@ public class BgReading extends Model implements ShareUploadableBg {
             bgReading.sensor = sensor;
             bgReading.sensor_uuid = sensor.uuid;
             bgReading.raw_data = (raw_data / 1000);
+            bgReading.cal_in_is_raw = DexCollectionType.offersRawValues();
             bgReading.filtered_data = (filtered_data / 1000);
             bgReading.timestamp = timestamp;
             bgReading.uuid = UUID.randomUUID().toString();
@@ -572,6 +581,7 @@ public class BgReading extends Model implements ShareUploadableBg {
         bgReading.calibration = calibration;
         bgReading.calibration_uuid = calibration.uuid;
         bgReading.raw_data = (raw_data / 1000);
+        bgReading.cal_in_is_raw = DexCollectionType.offersRawValues();
         bgReading.filtered_data = (filtered_data / 1000);
         bgReading.timestamp = timestamp;
         bgReading.uuid = UUID.randomUUID().toString();
@@ -1284,6 +1294,7 @@ public class BgReading extends Model implements ShareUploadableBg {
             bgr.uuid = UUID.randomUUID().toString();
             bgr.calculated_value = calculated_value;
             bgr.raw_data = raw_data / 1000d;
+            bgr.cal_in_is_raw = DexCollectionType.offersRawValues();
             bgr.filtered_data = bgr.raw_data;
             if (sourceInfoAppend != null && sourceInfoAppend.equals("Backfill")) {
                 bgr.raw_data = BgReading.SPECIAL_G5_PLACEHOLDER;
@@ -1324,6 +1335,7 @@ public class BgReading extends Model implements ShareUploadableBg {
                 bgReading.sensor = sensor;
                 bgReading.sensor_uuid = sensor.uuid;
                 bgReading.raw_data = raw_data;
+                bgReading.cal_in_is_raw = DexCollectionType.offersRawValues();
                 bgReading.age_adjusted_raw_value = raw_data;
                 bgReading.filtered_data = raw_data;
                 bgReading.timestamp = timestamp;
@@ -1345,6 +1357,7 @@ public class BgReading extends Model implements ShareUploadableBg {
                 bgReading.calibration = calibration;
                 bgReading.calibration_uuid = calibration.uuid;
                 bgReading.raw_data = raw_data ;
+                bgReading.cal_in_is_raw = DexCollectionType.offersRawValues();
                 bgReading.age_adjusted_raw_value = raw_data;
                 bgReading.filtered_data = raw_data;
                 bgReading.timestamp = timestamp;
@@ -1469,6 +1482,7 @@ public class BgReading extends Model implements ShareUploadableBg {
             // rough code for testing!
             bgr.filtered_calculated_value = value;
             bgr.raw_data = value;
+            bgr.cal_in_is_raw = DexCollectionType.offersRawValues();
             bgr.age_adjusted_raw_value = value;
             bgr.filtered_data = value;
 
