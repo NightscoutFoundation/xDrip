@@ -39,7 +39,7 @@ public class GsonWireFormatTest extends RobolectricTestWithConfig {
                         + "\"calculated_value\":123.4,\"filtered_calculated_value\":0.0,\"calculated_value_slope\":0.5,"
                         + "\"a\":0.0,\"b\":0.0,\"c\":0.0,\"ra\":0.0,\"rb\":0.0,\"rc\":0.0,\"uuid\":\"bg-uuid\","
                         + "\"calibration_uuid\":\"cal-uuid\",\"sensor_uuid\":\"sensor-uuid\",\"ignoreForStats\":false,"
-                        + "\"raw_calculated\":0.0,\"hide_slope\":false,\"noise\":\"1\",\"dg_mgdl\":0.0,"
+                        + "\"raw_calculated\":0.0,\"cal_in_is_raw\":false,\"hide_slope\":false,\"noise\":\"1\",\"dg_mgdl\":0.0,"
                         + "\"dg_slope\":0.0,\"dg_delta_name\":\"Flat\",\"source_info\":\"test\"}");
     }
 
@@ -60,7 +60,7 @@ public class GsonWireFormatTest extends RobolectricTestWithConfig {
                         + "\"calculated_value\":123.4,\"filtered_calculated_value\":0.0,\"calculated_value_slope\":NaN,"
                         + "\"a\":0.0,\"b\":0.0,\"c\":0.0,\"ra\":0.0,\"rb\":0.0,\"rc\":0.0,\"uuid\":\"bg-uuid\","
                         + "\"calibration_uuid\":\"cal-uuid\",\"sensor_uuid\":\"sensor-uuid\",\"ignoreForStats\":false,"
-                        + "\"raw_calculated\":0.0,\"hide_slope\":false,\"noise\":\"1\",\"dg_mgdl\":0.0,"
+                        + "\"raw_calculated\":0.0,\"cal_in_is_raw\":false,\"hide_slope\":false,\"noise\":\"1\",\"dg_mgdl\":0.0,"
                         + "\"dg_slope\":0.0,\"dg_delta_name\":\"Flat\",\"source_info\":\"test\"}");
     }
 
