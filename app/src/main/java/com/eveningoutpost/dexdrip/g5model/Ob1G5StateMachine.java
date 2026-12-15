@@ -1722,6 +1722,7 @@ public class Ob1G5StateMachine {
             UserError.Log.d(TAG, "Updating BgReading provided by transmitter");
             // use sensor data to update previous record instead of trying to calculate with it
             lastGlucoseBgReading.raw_data = transmitterData.raw_data / 1000;
+            lastGlucoseBgReading.cal_in_is_raw = true;
             lastGlucoseBgReading.filtered_data = transmitterData.filtered_data / 1000;
             // TODO calculate filtered calculated value from internal alg??
             lastGlucoseBgReading.calculateAgeAdjustedRawValue();
@@ -1729,6 +1730,8 @@ public class Ob1G5StateMachine {
         } else {
             if (!Ob1G5CollectionService.usingNativeMode() || Ob1G5CollectionService.fallbackToXdripAlgorithm() || BgReading.latest(3).size() < 3) {
                 final BgReading bgreading = BgReading.create(transmitterData.raw_data, transmitterData.filtered_data, xdrip.getAppContext(), transmitterData.timestamp);
+                bgreading.cal_in_is_raw = true;
+                bgreading.save();
                 UserError.Log.d(TAG, "BgReading created: " + bgreading.uuid + " " + JoH.dateTimeText(bgreading.timestamp));
             }
         }
