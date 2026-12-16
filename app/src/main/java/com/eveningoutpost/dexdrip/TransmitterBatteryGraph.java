@@ -31,6 +31,7 @@ public class TransmitterBatteryGraph extends ActivityWithMenu {
     private static final int COLOR_VOLTAGE_A = ChartUtils.COLOR_BLUE;
     private static final int COLOR_VOLTAGE_B = ChartUtils.COLOR_ORANGE;
     private static final int POINT_MARKER_THRESHOLD = 30;
+    private static final int VOLTAGE_LABELS = 12;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -76,15 +77,28 @@ public class TransmitterBatteryGraph extends ActivityWithMenu {
         final long origin = windowStart > 0 ? windowStart : records.get(0).timestamp;
         final float maxDays = (JoH.tsl() - origin) / 86_400_000f;
 
+        int minVoltage = Integer.MAX_VALUE;
+        int maxVoltage = Integer.MIN_VALUE;
+        for (TransmitterBattery record : records) {
+            minVoltage = Math.min(minVoltage, Math.min(record.voltage_a, record.voltage_b));
+            maxVoltage = Math.max(maxVoltage, Math.max(record.voltage_a, record.voltage_b));
+        }
+        final int step = voltageStep(maxVoltage - minVoltage);
+        final int bottom = Math.floorDiv(minVoltage, step) * step;
+        final int top = Math.max(bottom + step, -Math.floorDiv(-maxVoltage, step) * step);
+
         final LineChartData data = new LineChartData(lines);
         data.setAxisXBottom(buildDayAxis(maxDays));
-        data.setAxisYLeft(new Axis().setHasLines(true).setMaxLabelChars(5));
+        data.setAxisYLeft(buildVoltageAxis(bottom, top, step));
         chart.setViewportCalculationEnabled(true);
         chart.setLineChartData(data);
 
-        // extend the x axis to now, so the right edge is always today
+        // extend the x axis to now, so the right edge is always today, and the
+        // y axis half a step beyond the outer labels, so they are not clipped
         final Viewport viewport = new Viewport(chart.getMaximumViewport());
         viewport.right = Math.max(viewport.right, maxDays);
+        viewport.bottom = bottom - step / 2f;
+        viewport.top = top + step / 2f;
         chart.setViewportCalculationEnabled(false);
         chart.setMaximumViewport(viewport);
         chart.setCurrentViewport(viewport);
@@ -140,5 +154,26 @@ public class TransmitterBatteryGraph extends ActivityWithMenu {
 
     private static AxisValue dayLabel(final int day) {
         return new AxisValue(day).setLabel(day + gs(R.string.tx_battery_day_suffix));
+    }
+
+    // whole-number voltage labels, same units as the Dex Status page
+    static Axis buildVoltageAxis(final int bottom, final int top, final int step) {
+        final List<AxisValue> axisValues = new ArrayList<>();
+        for (int voltage = bottom; voltage <= top; voltage += step) {
+            axisValues.add(new AxisValue(voltage).setLabel(String.valueOf(voltage)));
+        }
+        return new Axis(axisValues).setHasLines(true).setMaxLabelChars(5);
+    }
+
+    // smallest of 1, 2, 5, 10, 20, 50 ... giving at most ~12 labels
+    static int voltageStep(final int range) {
+        int magnitude = 1;
+        while (true) {
+            for (int factor : new int[]{1, 2, 5}) {
+                final int step = factor * magnitude;
+                if (step * VOLTAGE_LABELS >= range) return step;
+            }
+            magnitude *= 10;
+        }
     }
 }
