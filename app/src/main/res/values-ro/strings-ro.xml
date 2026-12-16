@@ -356,8 +356,13 @@
     <string name="all_alerts_disabled_until">"Toate alertele dezactivate până la "</string>
     <string name="low_alerts_disabled_until">"Alerte de hipoglicemie dezactivate până la "</string>
     <string name="high_alerts_disabled_until">"Alerte de hiperglicemie dezactivate până la "</string>
+    <string name="you_reenable">reactivați</string>
+    <string name="active_alert_rerise_at">Alerta activă există numită \"%1$s\" Alerta va reapărea la %2$s (%3$s minute rămase)</string>
+    <string name="active_alert_snoozed_until">Alerta activă există numită \"%1$s\" Alerta a fost amânată până la %2$s (%3$s minute rămase)</string>
     <string name="default_snooze">Implicit pe silențios</string>
     <string name="until_you_reenable">Până când re-activezi</string>
+    <string name="not_recommended">Nerecomandat</string>
+    <string name="confirm_indefinite_snooze_message">Aceste alerte vor rămâne dezactivate până când le reactivați manual.\n\nSunteți sigur?</string>
     <string name="set">Stabilit</string>
     <string name="disable_low_alerts">Dezactivează alertele de hipoglicemie</string>
     <string name="re_enable_low_alerts">Re-activează alertele de hipoglicemie</string>
@@ -552,6 +557,7 @@
     <string name="battery">Baterie</string>
     <string name="xbridge_battery">Baterie xBridge</string>
     <string name="limitter_battery">Baterie Libre</string>
+    <string name="uploader_battery">Baterie încărcător date</string>
     <string name="after_calibration_rewrite_history">După calibrare, ajustează graficul recent de date brute pentru a pregăti noua calibrare</string>
     <string name="rewrite_history">Rescrie Istoric</string>
     <string name="grid_time_lines_visible">Linii de timp în grilă vizibile</string>
@@ -1232,6 +1238,9 @@
     <string name="title_tidepool_upload_no_treatment">Nu încărca tratamente</string>
     <string name="title_tidepool">Tidepool</string>
     <!-- Nocturne connect flow -->
+    <string name="nocturne">Nocturne</string>
+    <string name="nocturne_connect_activity_label">Conectați-vă la Nocturne</string>
+    <string name="nocturne_settings_summary">Încărcați în Nocturne V4 API</string>
     <string name="title_nocturne_upload_treatments">Încarcă tratamentele</string>
     <string name="title_nocturne_use_mobile">Utilizează datele mobile</string>
     <!-- NocturneConnectActivity (deep link receiver) -->
