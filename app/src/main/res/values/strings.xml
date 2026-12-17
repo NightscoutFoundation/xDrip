@@ -203,7 +203,7 @@
     <string name="event_logs">Event Logs</string>
     <string name="calibration_graph">Calibration Graph</string>
     <string name="tx_battery_history">Transmitter battery history</string>
-    <string name="tx_battery_history_empty">Not enough battery readings yet — data is collected about every 12 hours</string>
+    <string name="tx_battery_history_empty">At least two readings are needed to show history. Data is collected about once every 12 hours.</string>
     <string name="tx_battery_voltage_a">Voltage A</string>
     <string name="tx_battery_voltage_b">Voltage B</string>
     <string name="tx_battery_axis_day">Transmitter day</string>
