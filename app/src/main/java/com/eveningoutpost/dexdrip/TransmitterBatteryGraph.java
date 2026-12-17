@@ -76,6 +76,7 @@ public class TransmitterBatteryGraph extends ActivityWithMenu {
         final List<Line> lines = buildLines(records, windowStart);
         final long origin = windowStart > 0 ? windowStart : records.get(0).timestamp;
         final float maxDays = (JoH.tsl() - origin) / 86_400_000f;
+        final int firstDay = (int) ((records.get(0).timestamp - origin) / 86_400_000L);
 
         int minVoltage = Integer.MAX_VALUE;
         int maxVoltage = Integer.MIN_VALUE;
@@ -88,14 +89,17 @@ public class TransmitterBatteryGraph extends ActivityWithMenu {
         final int top = Math.max(bottom + step, -Math.floorDiv(-maxVoltage, step) * step);
 
         final LineChartData data = new LineChartData(lines);
-        data.setAxisXBottom(buildDayAxis(maxDays));
+        data.setAxisXBottom(buildDayAxis(firstDay, maxDays));
         data.setAxisYLeft(buildVoltageAxis(bottom, top, step));
         chart.setViewportCalculationEnabled(true);
         chart.setLineChartData(data);
 
-        // extend the x axis to now, so the right edge is always today, and the
-        // y axis half a step beyond the outer labels, so they are not clipped
+        // start the x axis at the whole day of the first reading, so the left
+        // edge always has a label, and extend it to now, so the right edge is
+        // always today; the y axis goes half a step beyond the outer labels,
+        // so they are not clipped
         final Viewport viewport = new Viewport(chart.getMaximumViewport());
+        viewport.left = firstDay;
         viewport.right = Math.max(viewport.right, maxDays);
         viewport.bottom = bottom - step / 2f;
         viewport.top = top + step / 2f;
@@ -138,12 +142,12 @@ public class TransmitterBatteryGraph extends ActivityWithMenu {
         return line;
     }
 
-    // integer day tick marks, at most ~9 labels, the last one is today
-    static Axis buildDayAxis(final float maxDays) {
-        final int today = (int) maxDays;
-        final int step = Math.max(1, Math.round(maxDays / 8f));
+    // integer day tick marks from the first day, at most ~9 labels, the last one is today
+    static Axis buildDayAxis(final int firstDay, final float maxDays) {
+        final int today = Math.max(firstDay, (int) maxDays);
+        final int step = Math.max(1, Math.round((maxDays - firstDay) / 8f));
         final List<AxisValue> axisValues = new ArrayList<>();
-        for (int day = 0; today - day >= step / 2f; day += step) {
+        for (int day = firstDay; today - day >= step / 2f; day += step) {
             axisValues.add(dayLabel(day));
         }
         axisValues.add(dayLabel(today));
