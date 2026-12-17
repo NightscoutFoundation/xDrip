@@ -202,7 +202,7 @@
     <string name="home_screen">Home Screen</string>
     <string name="event_logs">Event Logs</string>
     <string name="calibration_graph">Calibration Graph</string>
-    <string name="tx_battery_history">Transmitter Battery History</string>
+    <string name="tx_battery_history">Transmitter battery history</string>
     <string name="tx_battery_history_empty">Not enough battery readings yet — data is collected about every 12 hours</string>
     <string name="tx_battery_voltage_a">Voltage A</string>
     <string name="tx_battery_voltage_b">Voltage B</string>
