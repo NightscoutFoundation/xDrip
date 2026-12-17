@@ -425,6 +425,7 @@ public class ImportDatabaseActivity extends ListActivityWithMenu {
                         statusDialog.setMessage("Step 4: restoring preferences");
                     }
                 });
+                /// Todo: persist_internal_store.xml muss auch noch gesichert und restoreßt werden
                 SdcardImportExport.directCopyFile(prefsFile2ImportAfterSuccessRestore,
                         new File(xdrip.getAppContext().getFilesDir().getParent() + "/" + SdcardImportExport.PREFERENCES_FILE));
             }
