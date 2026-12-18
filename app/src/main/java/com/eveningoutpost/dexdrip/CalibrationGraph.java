@@ -15,7 +15,6 @@ import android.widget.TextView;
 
 import com.eveningoutpost.dexdrip.models.Calibration;
 import com.eveningoutpost.dexdrip.models.JoH;
-import com.eveningoutpost.dexdrip.utilitymodels.CalibrationSendQueue;
 import com.eveningoutpost.dexdrip.utilitymodels.Constants;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
 import com.eveningoutpost.dexdrip.calibrations.CalibrationAbstract;
@@ -265,12 +264,12 @@ public class CalibrationGraph extends ActivityWithMenu {
                     public void onClick(DialogInterface dialog, int which) {
                         String text = editText.getText().toString();
                         if (!TextUtils.isEmpty(text)) {
-                            double doubleValue = JoH.tolerantParseDouble(text);
-                            Calibration calibration = Calibration.lastValid();
-                            calibration.intercept = doubleValue;
-                            calibration.save();
-                            CalibrationSendQueue.addToQueue(calibration, getApplicationContext());
-                            recreate();
+                            String refused = Calibration.overwriteLastValid(false, text);
+                            if (refused != null) {
+                                JoH.static_toast_long(refused);
+                            } else {
+                                recreate();
+                            }
                         } else {
                             JoH.static_toast_long(gs(R.string.input_not_found_cancelled));
                         }
@@ -298,12 +297,12 @@ public class CalibrationGraph extends ActivityWithMenu {
                     public void onClick(DialogInterface dialog, int which) {
                         String text = editText.getText().toString();
                         if (!TextUtils.isEmpty(text)) {
-                            double doubleValue = JoH.tolerantParseDouble(text);
-                            Calibration calibration = Calibration.lastValid();
-                            calibration.slope = doubleValue;
-                            calibration.save();
-                            CalibrationSendQueue.addToQueue(calibration, getApplicationContext());
-                            recreate();
+                            String refused = Calibration.overwriteLastValid(true, text);
+                            if (refused != null) {
+                                JoH.static_toast_long(refused);
+                            } else {
+                                recreate();
+                            }
                         } else {
                             JoH.static_toast_long(gs(R.string.input_not_found_cancelled));
                         }

@@ -1,5 +1,6 @@
 package com.eveningoutpost.dexdrip;
 
+import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.PowerManager;
@@ -229,6 +230,8 @@ public class AddCalibration extends AppCompatActivity implements NavigationDrawe
                                         //startWatchUpdaterService(v.getContext(), WatchUpdaterService.ACTION_SYNC_CALIBRATION, TAG);
                                         //Ob1G5StateMachine.addCalibration((int)calibration.bg, calibration.timestamp);
                                         NativeCalibrationPipe.addCalibration((int) calibration.bg, calibration.timestamp);
+                                    } else if (showRefusal(AddCalibration.this)) {
+                                        return; // the dialog closes the screen
                                     } else {
                                         Log.e(TAG, "Calibration creation resulted in null");
                                         JoH.static_toast_long("Could not create calibration!");
@@ -256,6 +259,22 @@ public class AddCalibration extends AppCompatActivity implements NavigationDrawe
             }
         });
 
+    }
+
+    /**
+     * Shows why a typed finger-stick was not used, if it was refused, in a dialog the user closes with OK; then goes
+     * to the home screen and closes the calibration screen.
+     *
+     * @return true when a dialog is shown
+     */
+    static boolean showRefusal(final Activity screen) {
+        final String message = Calibration.takeRefusalMessage();
+        if (message == null) return false;
+        JoH.show_ok_dialog(screen, screen.getString(R.string.add_calibration), message, () -> {
+            screen.startActivity(new Intent(screen, Home.class));
+            screen.finish();
+        });
+        return true;
     }
 
     // helper function for sending calibrations to master when we are follower

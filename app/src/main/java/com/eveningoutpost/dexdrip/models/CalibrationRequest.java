@@ -55,6 +55,19 @@ public class CalibrationRequest extends Model {
         }
     }
 
+    /** Every stored request, for {@link #replaceAll} to put back. */
+    static List<CalibrationRequest> all() {
+        return new Select().from(CalibrationRequest.class).execute();
+    }
+
+    /** Replaces the stored requests with copies of the given ones. */
+    static void replaceAll(final List<CalibrationRequest> requests) {
+        clearAll();
+        for (final CalibrationRequest request : requests) {
+            createRange(request.requestIfAbove, request.requestIfBelow);
+        }
+    }
+
     public static boolean shouldRequestCalibration(BgReading bgReading) {
         CalibrationRequest calibrationRequest = new Select()
                 .from(CalibrationRequest.class)
