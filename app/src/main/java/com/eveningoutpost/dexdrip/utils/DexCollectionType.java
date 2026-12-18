@@ -174,8 +174,13 @@ public enum DexCollectionType {
         return offersRawValues(getDexCollectionType());
     }
     public static boolean offersRawValues(DexCollectionType type) {
-        if (hasLibre(type) && Pref.getBooleanDefaultFalse("external_blukon_algorithm")) {
-            return false; // Libre 2 using OOP offers official values, not raw
+        if (hasLibre(type)) {
+            if (Pref.getBooleanDefaultFalse("external_blukon_algorithm")) {
+                return false;
+            }
+            if (!Pref.getString("calibrate_external_libre_2_algorithm_type", "calibrate_raw").equals("calibrate_raw")) {
+                return false;
+            }
         }
         return offersRawValues.contains(type);
     }
