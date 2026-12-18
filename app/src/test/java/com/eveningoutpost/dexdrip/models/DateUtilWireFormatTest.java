@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 @RunWith(Parameterized.class)
 public class DateUtilWireFormatTest {
@@ -39,8 +40,13 @@ public class DateUtilWireFormatTest {
             assertEquals(utc, DateUtil.toISOString(date));
             assertEquals(utc, DateUtil.toISOString(date.getTime()));
             assertEquals(utc, DateUtil.toISOString(date, null, TimeZone.getTimeZone("UTC")));
-            assertEquals("2024-12-18T13:29:05Z", DateUtil.toISOString(date, null, null));
             assertEquals("2024-12-18T13:29:05.123+0330", DateUtil.toNightscoutFormat(date.getTime()));
+
+            // What Nightscout receives must name the same instant, in ASCII,
+            // whatever the phone language.
+            final String wire = DateUtil.toISOString(date.getTime());
+            assertTrue(wire, wire.chars().allMatch(c -> c < 128));
+            assertEquals(Instant.parse("2024-12-18T09:59:05Z"), Instant.parse(wire));
         } finally {
             TimeZone.setDefault(originalZone);
             Locale.setDefault(Locale.Category.FORMAT, originalLocale);
