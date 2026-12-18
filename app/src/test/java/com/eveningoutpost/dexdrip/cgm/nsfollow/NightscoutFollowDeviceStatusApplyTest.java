@@ -26,6 +26,7 @@ public class NightscoutFollowDeviceStatusApplyTest extends RobolectricTestWithCo
         super.setUp();
         PumpStatus.setBattery(-1);
         PumpStatus.setReservoir(-1);
+        PumpStatus.setBolusIoB(-1);
         NightscoutFollowService.clearUploaderStatus();
     }
 
@@ -221,6 +222,160 @@ public class NightscoutFollowDeviceStatusApplyTest extends RobolectricTestWithCo
         assertThat(PumpStatus.getReservoirString()).isEmpty();
     }
 
+    // ===== Bolus IOB =============================================================================
+
+    @Test
+    public void applyDeviceStatus_populatesBolusIobFromBolusiob() {
+        // :: Setup
+        DeviceStatus ds = new DeviceStatus();
+        ds.pump = new DeviceStatus.Pump();
+        ds.pump.iob = new DeviceStatus.Pump.Iob();
+        ds.pump.iob.bolusiob = 1.25;
+        ds.pump.iob.iob = 3.5;
+
+        // :: Act
+        NightscoutFollow.applyDeviceStatus(ds);
+
+        // :: Verify — bolusiob wins when both fields are present
+        assertThat(PumpStatus.getBolusIoB()).isWithin(0.001).of(1.25);
+    }
+
+    @Test
+    public void applyDeviceStatus_fallsBackToIob_whenBolusiobAbsent() {
+        // :: Setup — uploader filled only pump.iob.iob
+        DeviceStatus ds = new DeviceStatus();
+        ds.pump = new DeviceStatus.Pump();
+        ds.pump.iob = new DeviceStatus.Pump.Iob();
+        ds.pump.iob.iob = 0.8;
+
+        // :: Act
+        NightscoutFollow.applyDeviceStatus(ds);
+
+        // :: Verify
+        assertThat(PumpStatus.getBolusIoB()).isWithin(0.001).of(0.8);
+    }
+
+    @Test
+    public void applyDeviceStatus_acceptsZeroBolusIob() {
+        // :: Setup — 0.0 is a real reading, not "missing"
+        DeviceStatus ds = new DeviceStatus();
+        ds.pump = new DeviceStatus.Pump();
+        ds.pump.iob = new DeviceStatus.Pump.Iob();
+        ds.pump.iob.bolusiob = 0.0;
+
+        // :: Act
+        NightscoutFollow.applyDeviceStatus(ds);
+
+        // :: Verify — qs() drops trailing zeros, so 0.0 is shown as 0U rather than 0.00U
+        assertThat(PumpStatus.getBolusIoB()).isWithin(0.001).of(0.0);
+        assertThat(PumpStatus.getBolusIoBString()).contains("0U");
+    }
+
+    @Test
+    public void applyDeviceStatus_leavesBolusIobUnset_whenPumpIobMissing() {
+        // :: Setup — no pump object
+        DeviceStatus ds = new DeviceStatus();
+
+        // :: Act
+        NightscoutFollow.applyDeviceStatus(ds);
+
+        // :: Verify
+        assertThat(PumpStatus.getBolusIoB()).isWithin(0.001).of(-1.0);
+    }
+
+    @Test
+    public void applyDeviceStatus_leavesBolusIobUnset_whenPumpIobNull() {
+        // :: Setup — pump present, iob object absent
+        DeviceStatus ds = new DeviceStatus();
+        ds.pump = new DeviceStatus.Pump();
+
+        // :: Act
+        NightscoutFollow.applyDeviceStatus(ds);
+
+        // :: Verify
+        assertThat(PumpStatus.getBolusIoB()).isWithin(0.001).of(-1.0);
+    }
+
+    @Test
+    public void applyDeviceStatus_leavesBolusIobUnset_whenIobFieldsNull() {
+        // :: Setup — iob object present but both numbers absent
+        DeviceStatus ds = new DeviceStatus();
+        ds.pump = new DeviceStatus.Pump();
+        ds.pump.iob = new DeviceStatus.Pump.Iob();
+
+        // :: Act
+        NightscoutFollow.applyDeviceStatus(ds);
+
+        // :: Verify
+        assertThat(PumpStatus.getBolusIoB()).isWithin(0.001).of(-1.0);
+    }
+
+    @Test
+    public void applyDeviceStatus_ignoresNaNBolusIob_andKeepsPrevious() {
+        // :: Setup — a bad sample must not clear the last good reading
+        PumpStatus.setBolusIoB(2.5);
+        DeviceStatus ds = new DeviceStatus();
+        ds.pump = new DeviceStatus.Pump();
+        ds.pump.iob = new DeviceStatus.Pump.Iob();
+        ds.pump.iob.bolusiob = Double.NaN;
+        ds.pump.iob.iob = 1.0;
+
+        // :: Act
+        NightscoutFollow.applyDeviceStatus(ds);
+
+        // :: Verify — NaN bolusiob is present, so iob is not used as a fallback
+        assertThat(PumpStatus.getBolusIoB()).isWithin(0.001).of(2.5);
+    }
+
+    @Test
+    public void applyDeviceStatus_ignoresNegativeBolusIob_andKeepsPrevious() {
+        // :: Setup
+        PumpStatus.setBolusIoB(2.5);
+        DeviceStatus ds = new DeviceStatus();
+        ds.pump = new DeviceStatus.Pump();
+        ds.pump.iob = new DeviceStatus.Pump.Iob();
+        ds.pump.iob.bolusiob = -0.4;
+        ds.pump.iob.iob = 1.1;
+
+        // :: Act
+        NightscoutFollow.applyDeviceStatus(ds);
+
+        // :: Verify
+        assertThat(PumpStatus.getBolusIoB()).isWithin(0.001).of(2.5);
+    }
+
+    @Test
+    public void applyDeviceStatus_ignoresNegativeIobFallback_andKeepsPrevious() {
+        // :: Setup — bolusiob absent, fallback value is negative
+        PumpStatus.setBolusIoB(2.5);
+        DeviceStatus ds = new DeviceStatus();
+        ds.pump = new DeviceStatus.Pump();
+        ds.pump.iob = new DeviceStatus.Pump.Iob();
+        ds.pump.iob.iob = -1.0;
+
+        // :: Act
+        NightscoutFollow.applyDeviceStatus(ds);
+
+        // :: Verify
+        assertThat(PumpStatus.getBolusIoB()).isWithin(0.001).of(2.5);
+    }
+
+    @Test
+    public void applyDeviceStatus_doesNotClearBolusIob_whenPumpIobMissing() {
+        // :: Setup — a later status without iob leaves the last reading in place
+        PumpStatus.setBolusIoB(1.75);
+        DeviceStatus ds = new DeviceStatus();
+        ds.pump = new DeviceStatus.Pump();
+        ds.pump.reservoir = 40.0;
+
+        // :: Act
+        NightscoutFollow.applyDeviceStatus(ds);
+
+        // :: Verify
+        assertThat(PumpStatus.getBolusIoB()).isWithin(0.001).of(1.75);
+        assertThat(PumpStatus.getReservoirString()).contains("40");
+    }
+
     // ===== Reset clears everything ===============================================================
 
     @Test
@@ -235,6 +390,19 @@ public class NightscoutFollowDeviceStatusApplyTest extends RobolectricTestWithCo
         // :: Verify
         assertThat(PumpStatus.getBatteryString()).isEmpty();
         assertThat(PumpStatus.getReservoirString()).isEmpty();
+    }
+
+    @Test
+    public void resetInstance_clearsBolusIobFromPumpStatus() {
+        // :: Setup
+        PumpStatus.setBolusIoB(1.25);
+
+        // :: Act
+        NightscoutFollow.resetInstance();
+
+        // :: Verify — expired sentinel, so followers do not keep showing the old IOB
+        assertThat(PumpStatus.getBolusIoB()).isWithin(0.001).of(-1.0);
+        assertThat(PumpStatus.getBolusIoBString()).isEmpty();
     }
 
     @Test
