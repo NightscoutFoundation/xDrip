@@ -619,8 +619,12 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
         };
 
         // handle incoming extras
+        // getIntent() is still the request that first opened Home when Android rebuilds it (theme switch, rotation,
+        // restore after the process was stopped) or reopens it from the recent apps list
         final Bundle bundle = getIntent().getExtras();
-        processIncomingBundle(bundle);
+        final boolean relaunch = savedInstanceState != null
+                || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+        processIncomingBundle(bundle, relaunch);
 
         checkBadSettings();
         // lower priority
@@ -982,7 +986,7 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
         return token;
     }
 
-    private void processIncomingBundle(Bundle bundle) {
+    private void processIncomingBundle(final Bundle bundle, final boolean relaunch) {
         Log.d(TAG, "Processing incoming bundle");
         if (bundle != null) {
             final boolean internal = isInternal(bundle);
@@ -1046,12 +1050,17 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
                 JoH.showNotification(bundle.getString(SHOW_NOTIFICATION), bundle.getString("notification_body"), pendingIntent, notification_id, true, true, true);
                 UserError.Log.uel(TAG, bundle.getString("notification_body"));
             } else if (bundle.getString(Home.BLUETOOTH_METER_CALIBRATION) != null) {
-                try {
-                    processFingerStickCalibration(JoH.tolerantParseDouble(bundle.getString(Home.BLUETOOTH_METER_CALIBRATION), 0d),
-                            JoH.tolerantParseDouble(bundle.getString(Home.BLUETOOTH_METER_CALIBRATION + "2"), -1d),
-                            bundle.getString(Home.BLUETOOTH_METER_CALIBRATION + "3") != null && bundle.getString(Home.BLUETOOTH_METER_CALIBRATION + "3").equals("auto"));
-                } catch (NumberFormatException e) {
-                    JoH.static_toast_long(gs(R.string.number_error_) + e);
+                if (relaunch) {
+                    // the meter reading was handled when it arrived; acting again would add it as a new calibration
+                    Log.d(TAG, "Ignoring meter reading from the request that first opened Home");
+                } else {
+                    try {
+                        processFingerStickCalibration(JoH.tolerantParseDouble(bundle.getString(Home.BLUETOOTH_METER_CALIBRATION), 0d),
+                                JoH.tolerantParseDouble(bundle.getString(Home.BLUETOOTH_METER_CALIBRATION + "2"), -1d),
+                                bundle.getString(Home.BLUETOOTH_METER_CALIBRATION + "3") != null && bundle.getString(Home.BLUETOOTH_METER_CALIBRATION + "3").equals("auto"));
+                    } catch (NumberFormatException e) {
+                        JoH.static_toast_long(gs(R.string.number_error_) + e);
+                    }
                 }
             } else if (bundle.getString(Home.ACTIVITY_SHOWCASE_INFO) != null) {
                 showcasemenu(SHOWCASE_MOTION_DETECTION);
@@ -3309,7 +3318,7 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
     @Override
     public void onNewIntent(Intent intent) {
         Bundle bundle = intent.getExtras();
-        processIncomingBundle(bundle);
+        processIncomingBundle(bundle, false);
     }
 
     private synchronized void showcasemenu(int option) {
