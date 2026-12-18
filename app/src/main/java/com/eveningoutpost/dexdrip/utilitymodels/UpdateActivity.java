@@ -561,4 +561,9 @@ public class UpdateActivity extends BaseAppCompatActivity {
     public static void clearLastCheckTime() {
         Pref.setLong(last_update_check_time,0L);
     }
+
+    public static boolean isUpdateValid() {
+        return newversion > 0 && versionnumber > 0 && newversion > versionnumber;
+    }
+
 }
