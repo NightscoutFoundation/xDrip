@@ -53,7 +53,9 @@ public class DateUtil {
     public static String toISOString(Date date, String format, TimeZone tz) {
         if (format == null) format = FORMAT_DATE_ISO;
         if (tz == null) tz = TimeZone.getDefault();
-        DateFormat f = new SimpleDateFormat(format);
+        DateFormat f = FORMAT_DATE_ISO.equals(format)
+                ? new SimpleDateFormat(format, Locale.US)
+                : new SimpleDateFormat(format);
         f.setTimeZone(tz);
         return f.format(date);
     }
