@@ -12,8 +12,8 @@ import org.junit.Test;
 
 /**
  * Tests for the Li3 collector's registration in {@link DexCollectionType}: the settings name it is stored under,
- * the Bluetooth and newer-collector sets, its NFC settings, its service, its default sample period, and that it is
- * never calibrated.
+ * the Bluetooth and newer-collector sets, its NFC settings, its service, its default sample period, and that it can be
+ * calibrated.
  *
  * @author Asbjørn Aarrestad - 2026.10
  */
@@ -108,9 +108,9 @@ public class DexCollectionTypeLi3Test extends RobolectricTestWithConfig {
 
     // ================================================== Calibration ==================================================
 
-    /** Li3 is the only collector xDrip never calibrates. */
+    /** Li3 can be calibrated with finger-sticks, like every other collector that can. */
     @Test
-    public void isNoCalibration_onlyLi3() {
+    public void isNoCalibration_anyCollector_false() {
         for (DexCollectionType type : DexCollectionType.values()) {
             // :: Setup
             DexCollectionType.setDexCollectionType(type);
@@ -119,7 +119,7 @@ public class DexCollectionTypeLi3Test extends RobolectricTestWithConfig {
             boolean noCalibration = DexCollectionType.isNoCalibration();
 
             // :: Verify
-            assertWithMessage(type.name()).that(noCalibration).isEqualTo(type == DexCollectionType.Li3);
+            assertWithMessage(type.name()).that(noCalibration).isFalse();
         }
     }
 }
