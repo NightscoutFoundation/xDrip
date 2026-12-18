@@ -164,6 +164,10 @@ public class BgReading extends Model implements ShareUploadableBg {
     public double raw_calculated;
 
     @Expose
+    @Column(name = "cal_in_is_raw")
+    public boolean cal_in_is_raw;
+
+    @Expose
     @Column(name = "hide_slope")
     public boolean hide_slope;
 
@@ -191,7 +195,8 @@ public class BgReading extends Model implements ShareUploadableBg {
         final String[] updates = new String[]{"ALTER TABLE BgReadings ADD COLUMN dg_mgdl REAL;",
                 "ALTER TABLE BgReadings ADD COLUMN dg_slope REAL;",
                 "ALTER TABLE BgReadings ADD COLUMN dg_delta_name TEXT;",
-                "ALTER TABLE BgReadings ADD COLUMN source_info TEXT;"};
+                "ALTER TABLE BgReadings ADD COLUMN source_info TEXT;",
+                "ALTER TABLE BgReadings ADD COLUMN cal_in_is_raw INTEGER DEFAULT 0;"};
         for (String patch : updates) {
             try {
                 SQLiteUtils.execSql(patch);

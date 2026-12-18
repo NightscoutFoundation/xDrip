@@ -137,13 +137,15 @@ public class BgReadingTable extends BaseListActivity implements NavigationDrawer
             tag.raw_data_id.setText(BgGraphBuilder.unitized_string_with_units_static(bgReading.calculated_value)
                     + "  " + JoH.qs(bgReading.calculated_value, 1)
                     + " " + (!bgReading.isBackfilled() ? bgReading.slopeArrow() : ""));
-            tag.raw_data_value.setText(bgReading.age_adjusted_raw_value > 0 ? "Aged raw: " + JoH.qs(bgReading.age_adjusted_raw_value, 2) : "");
+            tag.raw_data_value.setText((bgReading.cal_in_is_raw && bgReading.age_adjusted_raw_value > 0)
+                    ? "Aged raw: " + JoH.qs(bgReading.age_adjusted_raw_value, 2) : "");
 
             final String sourceInfo = (bgReading.source_info != null) ? bgReading.source_info : "";
             if (bgReading.isBackfilled()) {
                 tag.raw_data_slope.setText(("Backfilled " + sourceInfo).trim());
             } else if (bgReading.isRawAvailable()) {
-                tag.raw_data_slope.setText(("Raw: " + JoH.qs(bgReading.raw_data, 2) + " " + sourceInfo).trim());
+                final String label = bgReading.cal_in_is_raw ? "Raw: " : "Official: ";
+                tag.raw_data_slope.setText((label + JoH.qs(bgReading.raw_data, 2) + " " + sourceInfo).trim());
             } else {
                 tag.raw_data_slope.setText(sourceInfo);
             }
