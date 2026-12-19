@@ -88,6 +88,7 @@ import com.eveningoutpost.dexdrip.AddCalibration;
 import com.eveningoutpost.dexdrip.DoubleCalibrationActivity;
 import com.eveningoutpost.dexdrip.Home;
 import com.eveningoutpost.dexdrip.R;
+import com.eveningoutpost.dexdrip.TransmitterBatteryGraph;
 import com.eveningoutpost.dexdrip.g5model.BatteryInfoRxMessage;
 import com.eveningoutpost.dexdrip.g5model.BluetoothServices;
 import com.eveningoutpost.dexdrip.g5model.CalibrationState;
@@ -2513,8 +2514,16 @@ public class Ob1G5CollectionService extends G5BaseService {
             }
             l.add(new StatusItem("Transmitter Days", parsedBattery.daysEstimate(), TX_dys_highlight));
             if (!battery0VException) { // Only show voltages if they are not 0
-                l.add(new StatusItem("Voltage A", parsedBattery.voltageA(), parsedBattery.voltageAWarning() ? BAD : NORMAL));
-                l.add(new StatusItem("Voltage B", parsedBattery.voltageB(), parsedBattery.voltageBWarning() ? BAD : NORMAL));
+                final Runnable openBatteryGraph = new Runnable() {
+                    @Override
+                    public void run() {
+                        final Intent graphIntent = new Intent(xdrip.getAppContext(), TransmitterBatteryGraph.class);
+                        graphIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        xdrip.getAppContext().startActivity(graphIntent);
+                    }
+                };
+                l.add(new StatusItem("Voltage A", String.valueOf(parsedBattery.voltageA()), parsedBattery.voltageAWarning() ? BAD : NORMAL, "long-press", openBatteryGraph));
+                l.add(new StatusItem("Voltage B", String.valueOf(parsedBattery.voltageB()), parsedBattery.voltageBWarning() ? BAD : NORMAL, "long-press", openBatteryGraph));
             }
             if (vr != null && FirmwareCapability.isFirmwareResistanceCapable(vr.firmware_version_string)) {
                 if (parsedBattery.resistance() != 0) {

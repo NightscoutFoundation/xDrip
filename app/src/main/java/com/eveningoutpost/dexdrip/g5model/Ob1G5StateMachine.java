@@ -13,6 +13,7 @@ import com.eveningoutpost.dexdrip.models.JoH;
 import com.eveningoutpost.dexdrip.models.Prediction;
 import com.eveningoutpost.dexdrip.models.Sensor;
 import com.eveningoutpost.dexdrip.models.SensorSanity;
+import com.eveningoutpost.dexdrip.models.TransmitterBattery;
 import com.eveningoutpost.dexdrip.models.TransmitterData;
 import com.eveningoutpost.dexdrip.models.Treatments;
 import com.eveningoutpost.dexdrip.models.UserError;
@@ -1835,6 +1836,11 @@ public class Ob1G5StateMachine {
         if (data.length < 10) return false;
         final BatteryInfoRxMessage batteryInfoRxMessage = new BatteryInfoRxMessage(data);
         UserError.Log.uel(TAG, "Saving battery data: " + batteryInfoRxMessage.toString());
+        try {
+            TransmitterBattery.record(transmitterId, batteryInfoRxMessage);
+        } catch (Exception e) {
+            UserError.Log.e(TAG, "Failed to record battery history: " + e);
+        }
         PersistentStore.cleanupOld(G5_BATTERY_MARKER);
         PersistentStore.cleanupOld(G5_BATTERY_FROM_MARKER);
         PersistentStore.setBytes(G5_BATTERY_MARKER + transmitterId, data);
