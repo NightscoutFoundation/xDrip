@@ -360,6 +360,7 @@
     <string name="active_alert_snoozed_until">Existe una alerta activa llamada \"%1$s\" silenciada hasta %2$s (%3$s minutos restantes)</string>
     <string name="default_snooze">Repetir por defecto</string>
     <string name="until_you_reenable">Hasta que vuelva a activar</string>
+    <string name="confirm_indefinite_snooze_message">Estas alertas permanecerán deshabilitadas hasta que las vuelvas a activar manualmente.\n\n¿Estás seguro/a?</string>
     <string name="set">Establecer</string>
     <string name="disable_low_alerts">Desactivar alertas de Hipo</string>
     <string name="re_enable_low_alerts">Reactivar alertas de Hipo</string>

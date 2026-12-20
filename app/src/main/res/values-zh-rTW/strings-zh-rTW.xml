@@ -361,6 +361,8 @@
     <string name="active_alert_snoozed_until">名為「%1$s」的警示目前作用中。已延遲至 %2$s（剩餘 %3$s 分鐘）</string>
     <string name="default_snooze">預設延後</string>
     <string name="until_you_reenable">直到您重新啟用</string>
+    <string name="not_recommended">不建議</string>
+    <string name="confirm_indefinite_snooze_message">這些警示將維持停用狀態，直到您手動重新啟用為止。\n\n確定嗎？</string>
     <string name="set">設定</string>
     <string name="disable_low_alerts">停用低血糖警示</string>
     <string name="re_enable_low_alerts">重新啟用低血糖警示</string>
