@@ -22,6 +22,7 @@ import com.eveningoutpost.dexdrip.NavigationDrawerFragment;
 import com.eveningoutpost.dexdrip.R;
 import com.eveningoutpost.dexdrip.utilitymodels.BgGraphBuilder;
 import com.eveningoutpost.dexdrip.utilitymodels.Constants;
+import com.eveningoutpost.dexdrip.utilitymodels.PersistentStore;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
 import com.eveningoutpost.dexdrip.utils.DexCollectionType;
 
@@ -137,13 +138,20 @@ public class BgReadingTable extends BaseListActivity implements NavigationDrawer
             tag.raw_data_id.setText(BgGraphBuilder.unitized_string_with_units_static(bgReading.calculated_value)
                     + "  " + JoH.qs(bgReading.calculated_value, 1)
                     + " " + (!bgReading.isBackfilled() ? bgReading.slopeArrow() : ""));
+
+            final boolean isCurrentSource = bgReading.timestamp >= PersistentStore.getLong("last_collector_change");
+            final boolean hasAgedRaw = bgReading.age_adjusted_raw_value > 0
+                    && ((isCurrentSource && DexCollectionType.offersRawValues())
+                    || bgReading.age_adjusted_raw_value != bgReading.raw_data);
+
             tag.raw_data_value.setText(bgReading.age_adjusted_raw_value > 0 ? "Aged raw: " + JoH.qs(bgReading.age_adjusted_raw_value, 2) : "");
 
             final String sourceInfo = (bgReading.source_info != null) ? bgReading.source_info : "";
             if (bgReading.isBackfilled()) {
                 tag.raw_data_slope.setText(("Backfilled " + sourceInfo).trim());
             } else if (bgReading.isRawAvailable()) {
-                tag.raw_data_slope.setText(("Raw: " + JoH.qs(bgReading.raw_data, 2) + " " + sourceInfo).trim());
+                final String label = !isCurrentSource ? "Incoming: " : (DexCollectionType.offersRawValues() ? "Raw: " : "Official: ");
+                tag.raw_data_slope.setText((label + JoH.qs(bgReading.raw_data, 2) + " " + sourceInfo).trim());
             } else {
                 tag.raw_data_slope.setText(sourceInfo);
             }
