@@ -361,6 +361,8 @@
     <string name="active_alert_snoozed_until">L\'avviso attivo chiamato \"%1$s\" esiste L\'avviso è posticipato fino alle %2$s (%3$s minuti rimanenti)</string>
     <string name="default_snooze">Ritardo Allarme Predefinito</string>
     <string name="until_you_reenable">Fino alla riattivazione</string>
+    <string name="not_recommended">Sconsigliato</string>
+    <string name="confirm_indefinite_snooze_message">Questi avvisi rimarranno disabilitati fino a quando non li riattiverai manualmente.\n\nSei sicuro?</string>
     <string name="set">Impostato</string>
     <string name="disable_low_alerts">Disabilitare Allarmi raggiungimento VALORE BASSO</string>
     <string name="re_enable_low_alerts">Riattiva Allarmi raggiungimento VALORE BASSO</string>

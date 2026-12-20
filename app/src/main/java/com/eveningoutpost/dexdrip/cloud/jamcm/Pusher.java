@@ -16,12 +16,14 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Base64;
 
+import com.eveningoutpost.dexdrip.BuildConfig;
 import com.eveningoutpost.dexdrip.GcmActivity;
 import com.eveningoutpost.dexdrip.GcmListenerSvc;
 import com.eveningoutpost.dexdrip.JamListenerSvc;
 import com.eveningoutpost.dexdrip.R;
 import com.eveningoutpost.dexdrip.models.JoH;
 import com.eveningoutpost.dexdrip.models.UserError;
+import com.eveningoutpost.dexdrip.utilitymodels.OkHttpWrapper;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
 import com.google.firebase.messaging.RemoteMessage;
 import com.google.protobuf.ByteString;
@@ -31,6 +33,7 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.Random;
 
 import lombok.Getter;
@@ -51,13 +54,17 @@ public class Pusher {
     private static final int CONNECT_TIMEOUT = 45_000;
     private static final int MAX_RECONNECT_TIME = 180_000;
     private static final int WAKELOCK_DURATION = 15_000;
+    private static final String GROUP_HEADER = "X-Xdrip-Group";
+    private static final int SERVER_STAMP_ALLOWANCE = 66;
+    private static final int MAX_INCOMING_BODY = 64 * 1024;
 
     private volatile long reconnectTimer = 0;
 
     private static volatile boolean lastMessageReceived;
 
     private static JamListenerSvc service;
-    private Socket clientSocket;
+    private CloudTransport transport;
+    private final StringBuilder lineBuffer = new StringBuilder();
     private BufferedInputStream bis;
     private BufferedOutputStream bos;
     private static final PowerManager.WakeLock wakeLock = getWakeLock("pusher-wake", 1000);
@@ -214,20 +221,35 @@ public class Pusher {
 
     private void establishConnection() throws IOException {
         log("establishConnection");
-        status("Connecting");
-        final String address = getBestServerAddress(CloudTls.enabled());
-        if (CloudTls.enabled()) {
-            log("Using TLS transport on port " + CloudTls.TLS_PORT);
-            status("TLS connecting");
-            clientSocket = CloudTls.connect(address, CloudTls.TLS_PORT, CONNECT_TIMEOUT);
-            status("TLS established");
-        } else {
-            clientSocket = new Socket();
-            clientSocket.connect(new InetSocketAddress(address, PORT), CONNECT_TIMEOUT);
+        // Make sure nothing from a previous connection is still considered usable: senders check layerConnected
+        // and must not write until this connection has logged in.
+        if (this.transport != null) {
+            closeConnection();
         }
-        bis = new BufferedInputStream(clientSocket.getInputStream());
-        bos = new BufferedOutputStream(clientSocket.getOutputStream());
-        clientSocket.setSoTimeout(READ_TIMEOUT_MS);
+        layerConnected = false;
+        status("Connecting");
+        final CloudTransport transport;
+        if (CloudTls.enabled()) {
+            final String url = Upstream.getWebSocketUrl();
+            log("Using TLS WebSocket transport: " + url);
+            status("WebSocket connecting");
+            final Map<String, String> headers = new HashMap<>();
+            headers.put(GROUP_HEADER, GcmActivity.myIdentity());
+            transport = WebSocketTransport.connect(OkHttpWrapper.getClient(), url,
+                    BuildConfig.APPLICATION_ID + "-" + BuildConfig.VERSION_NAME, headers, CONNECT_TIMEOUT);
+            status("WebSocket established");
+        } else {
+            transport = SocketTransport.connect(getBestServerAddress(), PORT, CONNECT_TIMEOUT);
+        }
+        transport.setSoTimeout(READ_TIMEOUT_MS);
+        synchronized (inLock) {
+            bis = new BufferedInputStream(transport.getInputStream());
+            lineBuffer.setLength(0);
+        }
+        synchronized (outLock) {
+            bos = new BufferedOutputStream(transport.getOutputStream());
+            this.transport = transport;
+        }
         status("Network Connected");
         sendIdentity();
         status("Waiting for server");
@@ -239,9 +261,9 @@ public class Pusher {
         log("sendIdentity()");
         String token = GcmActivity.token;
         if (token != null) {
-            outprintln(SUPPORTED_VERSIONS);
-            outprintln(token);
-            outprintln(GcmActivity.myIdentity());
+            // all three login lines in one write, so nothing else can be sent in between
+            writeOut((SUPPORTED_VERSIONS + "\n" + token + "\n" + GcmActivity.myIdentity() + "\n")
+                    .getBytes(StandardCharsets.UTF_8), null, false);
         } else {
             logError("Token went to null unexpectedly");
         }
@@ -274,7 +296,8 @@ public class Pusher {
     private void listenForMessages() throws IOException {
         long lastMessageTime = SystemClock.elapsedRealtime();
         String inputLine;
-        clientSocket.setSoTimeout(WAIT_PING_TIMEOUT_MS); // must send a message once per this period
+        // must send a message once per this period
+        transport.setSoTimeout(transport.managesKeepalive() ? 0 : WAIT_PING_TIMEOUT_MS);
         do {
             try {
                 status("Idle");
@@ -320,7 +343,11 @@ public class Pusher {
         final String[] parts = inputLine.split(" ", 3);
         final String command = parts.length > 0 ? parts[0] : null;
         try {
-            final int size = parts.length > 1 ? Math.min(Integer.parseInt(parts[1]), MAX_BINARY_SIZE) : 0;
+            final int size = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            if (size < 0 || size > MAX_INCOMING_BODY) {
+                logError("Invalid message size from server: " + size + " - reconnecting");
+                return false;
+            }
             final String parameter = parts.length > 2 ? parts[2] : "";
             final byte[] binary = getBytesFromInput(size);
 
@@ -421,8 +448,8 @@ public class Pusher {
         int oldTimeout = -1;
         try {
             final byte[] buffer = new byte[size];
-            oldTimeout = clientSocket.getSoTimeout();
-            clientSocket.setSoTimeout(READ_TIMEOUT_MS);
+            oldTimeout = transport.getSoTimeout();
+            transport.setSoTimeout(READ_TIMEOUT_MS);
 
             int bytesRead = readNBytes(bis, buffer, 0, size);
             if (bytesRead != size) {
@@ -442,7 +469,7 @@ public class Pusher {
             if (oldTimeout != -1) {
                 try {
                     // restore timeout
-                    clientSocket.setSoTimeout(oldTimeout);
+                    transport.setSoTimeout(oldTimeout);
                 } catch (Exception e) {
                     // exceptions all the way down
                 }
@@ -452,33 +479,53 @@ public class Pusher {
 
     private String inreadLine() throws IOException {
         synchronized (inLock) {
-            if (bis == null || !clientSocket.isConnected()) {
+            final BufferedInputStream in = bis;
+            // Only refuse if we closed it ourselves: data the server sent just before closing is still delivered
+            if (in == null || transport == null || transport.isClosed()) {
                 throw new IOException("Not connected");
             }
-            final byte[] buffer = new byte[1];
-            final StringBuilder sb = new StringBuilder();
-            while (bis.read(buffer) == 1) {
-                if (buffer[0] != NEW_LINE[0] && sb.length() < MAX_BINARY_SIZE) {
-                    sb.append((char) buffer[0]);
-                } else {
-                    return sb.toString();
+            int c;
+            while ((c = in.read()) != -1) { // a read timeout leaves any partial line in lineBuffer
+                if (c == NEW_LINE[0]) {
+                    final String line = lineBuffer.toString();
+                    lineBuffer.setLength(0);
+                    return line;
                 }
+                if (lineBuffer.length() >= MAX_BINARY_SIZE) {
+                    lineBuffer.setLength(0);
+                    throw new IOException("Line too long - stream out of sync");
+                }
+                lineBuffer.append((char) c);
             }
             return null;
         }
     }
 
-    private void outprintln(String msg) throws IOException {
-        if (msg == null) {
-            msg = "null";
-        }
+    /**
+     * Write a complete protocol unit (a line, or a header line plus its body) in one go under the output lock, to
+     * the stream that was current when the lock was taken, with a single flush so it leaves as one piece (one
+     * WebSocket message on that transport).
+     *
+     * @param requireLoggedIn only write if this connection has completed its login (for data messages from other
+     *                        threads, which must never land on a connection that is still logging in)
+     * @return false if not written because the connection has not logged in
+     */
+    private boolean writeOut(final byte[] header, final byte[] payload, final boolean requireLoggedIn) throws IOException {
         synchronized (outLock) {
-            if (bos == null || !clientSocket.isConnected()) {
+            final BufferedOutputStream out = bos;
+            final CloudTransport t = transport;
+            if (out == null || t == null || !t.isConnected()) {
                 throw new IOException("Not connected");
             }
-            bos.write(msg.getBytes(StandardCharsets.UTF_8));
-            bos.write(NEW_LINE);
-            bos.flush();
+            if (requireLoggedIn && !layerConnected) {
+                return false;
+            }
+            out.write(header);
+            if (payload != null) {
+                out.write(payload);
+            }
+            out.flush();
+            return true;
         }
     }
 
@@ -495,23 +542,22 @@ public class Pusher {
     }
 
     void outputMsg(final Protocol cmd, final byte[] payload, final String params) throws IOException {
-        synchronized (outLock) {
-            final StringBuilder header = new StringBuilder(cmd.getValue());
-            final int l = payload != null ? payload.length : 0;
-            if (l != 0 || params != null) {
-                header.append(" ");
-                header.append(l);
-            }
-            if (params != null) {
-                header.append(" ");
-                header.append(params);
-            }
-            outprintln(header.toString());
-            if (payload != null) {
-                bos.write(payload);
-                bos.flush();
-            }
+        writeOut(header(cmd, payload, params), payload, false);
+    }
+
+    private static byte[] header(final Protocol cmd, final byte[] payload, final String params) {
+        final StringBuilder header = new StringBuilder(cmd.getValue());
+        final int l = payload != null ? payload.length : 0;
+        if (l != 0 || params != null) {
+            header.append(" ");
+            header.append(l);
         }
+        if (params != null) {
+            header.append(" ");
+            header.append(params);
+        }
+        header.append((char) NEW_LINE[0]);
+        return header.toString().getBytes(StandardCharsets.UTF_8);
     }
 
     public int readNBytes(BufferedInputStream bis, byte[] b, int off, int len) throws IOException {
@@ -536,12 +582,7 @@ public class Pusher {
                 return false;
             }
             if (!client.layerConnected) {
-                log("Output layer not connected so cannot send message");
-                if (enqueue_time == 0L) {
-                    log("Storing message for resend");
-                    input.putLong("enqueue-time", tsl());
-                    client.offlineMessage = input;
-                }
+                storeForResend(client, input, enqueue_time);
                 return false;
             }
 
@@ -556,16 +597,35 @@ public class Pusher {
                     .setPayload(ByteString.copyFrom(msg))
                     .build().toByteArray();
 
+            if (trans.length + SERVER_STAMP_ALLOWANCE > MAX_BINARY_SIZE) {
+                // Receivers would refuse it once the server has added the sender and group ids
+                logError("Message too large to send: " + trans.length + " bytes, action: " + input.get("action"));
+                return false;
+            }
+
             log("Attempting to send message of size: " + msg.length + "(" + trans.length + ") action: " + input.get("action"));
 
             lastMessageReceived = false; // message now in flight
-            client.outputMsg(MESSAGE, trans);
+            if (!client.writeOut(header(MESSAGE, trans, null), trans, true)) {
+                // the connection dropped and is being re-established: never interleave with its login
+                storeForResend(client, input, enqueue_time);
+                return false;
+            }
             client.sentStatistics.onMessage();
         } catch (Exception e) {
             logError("Got exception in sendMessage: " + e);
             return false;
         }
         return true;
+    }
+
+    private static void storeForResend(final Pusher client, final Bundle input, final long enqueueTime) {
+        log("Output layer not connected so cannot send message");
+        if (enqueueTime == 0L) {
+            log("Storing message for resend");
+            input.putLong("enqueue-time", tsl());
+            client.offlineMessage = input;
+        }
     }
 
     private synchronized void acquireWakeLock() {
@@ -582,12 +642,24 @@ public class Pusher {
         log("closeConnection");
         status("Disconnecting");
         layerConnected = false;
+        // Close the transport first: closing the buffered streams flushes, which can throw on a dead
+        // connection and must not stop the transport itself from being closed.
         try {
-            if (bos != null) bos.close();
-            if (bis != null) bis.close();
-            if (clientSocket != null && !clientSocket.isClosed()) clientSocket.close();
+            if (transport != null && !transport.isClosed()) transport.close();
         } catch (IOException e) {
             log("Error closing connection: " + e.getMessage());
+        }
+        closeQuietly(bos);
+        closeQuietly(bis);
+    }
+
+    private static void closeQuietly(final Closeable closeable) {
+        if (closeable != null) {
+            try {
+                closeable.close();
+            } catch (IOException e) {
+                // already closing
+            }
         }
     }
 
