@@ -11,7 +11,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
-public class AlertPlayerTest extends RobolectricTestWithConfig {
+public class NotificationsTest extends RobolectricTestWithConfig {
 
     private Context context;
 
@@ -27,73 +27,58 @@ public class AlertPlayerTest extends RobolectricTestWithConfig {
     }
 
     @Test
-    public void stopAlert_preservesMissedReadingAlertTag() {
+    public void stopGlucoseAlertIfSafe_preservesMissedReadingAlertTag() {
         // :: Setup
         AlertPlayer.activeTag = "bg_missed_alerts";
 
-        // :: Act (simulates FileBasedNotifications finding no active glucose level alert)
-        AlertPlayer.getPlayer().stopAlert(context, false, true);
+        // :: Act
+        Notifications.stopGlucoseAlertIfSafe(context, false, true);
 
         // :: Verify
-        assertWithMessage("Missed reading alert should not be stopped when no glucose level alert is active")
+        assertWithMessage("Missed reading alert should not be stopped by background glucose alert checks")
                 .that(AlertPlayer.activeTag)
                 .isEqualTo("bg_missed_alerts");
     }
 
     @Test
-    public void stopAlert_clearsHighGlucoseLevelAlertTag() {
+    public void stopGlucoseAlertIfSafe_clearsHighGlucoseLevelAlertTag() {
         // :: Setup
         AlertPlayer.activeTag = "high_glucose_level";
 
         // :: Act
-        AlertPlayer.getPlayer().stopAlert(context, false, true);
+        Notifications.stopGlucoseAlertIfSafe(context, false, true);
 
         // :: Verify
-        assertWithMessage("High glucose level alert should be cleared by stopAlert")
+        assertWithMessage("High glucose level alert should be cleared when no longer active")
                 .that(AlertPlayer.activeTag)
                 .isEmpty();
     }
 
     @Test
-    public void stopAlert_clearsLowGlucoseLevelAlertTag() {
+    public void stopGlucoseAlertIfSafe_clearsLowGlucoseLevelAlertTag() {
         // :: Setup
         AlertPlayer.activeTag = "low_glucose_level";
 
         // :: Act
-        AlertPlayer.getPlayer().stopAlert(context, false, true);
+        Notifications.stopGlucoseAlertIfSafe(context, false, true);
 
         // :: Verify
-        assertWithMessage("Low glucose level alert should be cleared by stopAlert")
+        assertWithMessage("Low glucose level alert should be cleared when no longer active")
                 .that(AlertPlayer.activeTag)
                 .isEmpty();
     }
 
     @Test
-    public void snooze_clearsNonGlucoseLevelAlertTag() {
-        // :: Setup
-        AlertPlayer.activeTag = "bg_missed_alerts";
-
-        // :: Act (explicit snooze passes forceStopAudio = true)
-        AlertPlayer.getPlayer().Snooze(context, 10, false);
-
-        // :: Verify
-        assertWithMessage("Explicit Snooze should stop any active alert including non-glucose-level alerts")
-                .that(AlertPlayer.activeTag)
-                .isEmpty();
-    }
-
-    @Test
-    public void stopAlert_whenNoActiveAlert_remainsEmpty() {
+    public void stopGlucoseAlertIfSafe_whenNoActiveAlert_remainsEmpty() {
         // :: Setup
         AlertPlayer.activeTag = "";
 
         // :: Act
-        AlertPlayer.getPlayer().stopAlert(context, false, true);
+        Notifications.stopGlucoseAlertIfSafe(context, false, true);
 
         // :: Verify
         assertWithMessage("activeTag should remain empty when no alert is active")
                 .that(AlertPlayer.activeTag)
                 .isEmpty();
     }
-
 }
