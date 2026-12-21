@@ -193,13 +193,21 @@ public class AlertPlayer {
         AlertTracker.evaluate();
     }
 
+    // Identifies high/low Glucose Level Alerts (managed via ActiveBgAlert / FileBasedNotifications),
+    // as distinct from "Other alerts" such as missed reading, rise/fall, or persistent high.
+    private static boolean isGlucoseLevelAlertTag(final String tag) {
+        return "high_glucose_level".equals(tag) || "low_glucose_level".equals(tag);
+    }
+
     public synchronized void stopAlert(Context ctx, boolean ClearData, boolean clearIfSnoozeFinished) {
         stopAlert(ctx, ClearData, clearIfSnoozeFinished, true);
     }
 
     public synchronized void stopAlert(Context ctx, boolean ClearData, boolean clearIfSnoozeFinished, boolean cancelNotification) {
-        activeTag = "";
+        stopAlert(ctx, ClearData, clearIfSnoozeFinished, cancelNotification, false);
+    }
 
+    public synchronized void stopAlert(Context ctx, boolean ClearData, boolean clearIfSnoozeFinished, boolean cancelNotification, boolean forceStopAudio) {
         Log.d(TAG, "stopAlert: stop called ClearData " + ClearData + "  ThreadID " + Thread.currentThread().getId());
         if (ClearData) {
             ActiveBgAlert.ClearData();
@@ -210,12 +218,17 @@ public class AlertPlayer {
         if (cancelNotification) {
             notificationDismiss(ctx);
         }
-        if (mediaPlayer != null) {
-            stopAndReleasePlayer(mediaPlayer);
-            mediaPlayer = null;
+        if (forceStopAudio || activeTag.isEmpty() || isGlucoseLevelAlertTag(activeTag)) {
+            activeTag = "";
+            if (mediaPlayer != null) {
+                stopAndReleasePlayer(mediaPlayer);
+                mediaPlayer = null;
+            }
+            revertCurrentVolume(streamType); // Make sure activeTag is set to empty before this line.
+            releaseAudioFocus();
+        } else {
+            Log.d(TAG, "stopAlert: preserving active non-glucose-level alert audio for " + activeTag);
         }
-        revertCurrentVolume(streamType); // Make sure activeTag is set to empty before this line.
-        releaseAudioFocus();
         ping("alarm");
     }
 
@@ -255,7 +268,7 @@ public class AlertPlayer {
 
     public synchronized void Snooze(Context ctx, int repeatTime, boolean from_interactive) {
         Log.i(TAG, "Snooze called repeatTime = " + repeatTime);
-        stopAlert(ctx, false, false);
+        stopAlert(ctx, false, false, true, true);
         ActiveBgAlert activeBgAlert = ActiveBgAlert.getOnly();
         if (activeBgAlert == null) {
             Log.e(TAG, "Error, snooze was called but no alert is active.");
