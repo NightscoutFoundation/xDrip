@@ -144,7 +144,7 @@ public class BgReadingTable extends BaseListActivity implements NavigationDrawer
                     && ((isCurrentSource && DexCollectionType.offersRawValues())
                     || bgReading.age_adjusted_raw_value != bgReading.raw_data);
 
-            tag.raw_data_value.setText(bgReading.age_adjusted_raw_value > 0 ? "Aged raw: " + JoH.qs(bgReading.age_adjusted_raw_value, 2) : "");
+            tag.raw_data_value.setText(hasAgedRaw ? "Aged raw: " + JoH.qs(bgReading.age_adjusted_raw_value, 2) : "");
 
             final String sourceInfo = (bgReading.source_info != null) ? bgReading.source_info : "";
             if (bgReading.isBackfilled()) {
