@@ -49,6 +49,7 @@ import com.eveningoutpost.dexdrip.services.broadcastservice.Const;
 import com.eveningoutpost.dexdrip.xdrip;
 
 import java.util.Date;
+import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 
 import lombok.Getter;
 
@@ -480,10 +481,11 @@ public class AlertPlayer {
 
     // Only null the field if it still points at the player we are done with - a
     // newer player may already have replaced it when a higher priority sound preempted us.
+    private static final AtomicReferenceFieldUpdater<AlertPlayer, MediaPlayer> PLAYER =
+            AtomicReferenceFieldUpdater.newUpdater(AlertPlayer.class, MediaPlayer.class, "mediaPlayer");
+
     private void discardPlayerIfSame(final MediaPlayer mp) {
-        if (mediaPlayer == mp) {
-            mediaPlayer = null;
-        }
+        PLAYER.compareAndSet(this, mp, null);
     }
 
     // Handle fatal synchronization failure exits
