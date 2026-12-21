@@ -92,4 +92,32 @@ public class DexCollectionTypeTest extends RobolectricTestWithConfig {
         assertWithMessage("a type with neither wifi nor a bridge battery reports -2")
                 .that(DexCollectionType.getBestBridgeBatteryPercent()).isEqualTo(-2);
     }
+
+    @Test
+    public void offersRawValuesTest() {
+        // True raw collectors
+        assertWithMessage("DexcomG5 offers raw").that(DexCollectionType.offersRawValues(DexCollectionType.DexcomG5)).isTrue();
+        assertWithMessage("BluetoothWixel offers raw").that(DexCollectionType.offersRawValues(DexCollectionType.BluetoothWixel)).isTrue();
+        assertWithMessage("Medtrum offers raw").that(DexCollectionType.offersRawValues(DexCollectionType.Medtrum)).isTrue();
+
+        // Factory-calibrated / non-raw collectors
+        assertWithMessage("Li3 does not offer raw").that(DexCollectionType.offersRawValues(DexCollectionType.Li3)).isFalse();
+        assertWithMessage("LibreReceiver does not offer raw").that(DexCollectionType.offersRawValues(DexCollectionType.LibreReceiver)).isFalse();
+
+        // Libre with OOP / OOP2 modes
+        Pref.setBoolean(opt2, false);
+        Pref.setString(opt, "calibrate_raw");
+        assertWithMessage("LimiTTer calibrate_raw offers raw").that(DexCollectionType.offersRawValues(DexCollectionType.LimiTTer)).isTrue();
+
+        Pref.setString(opt, "calibrate_glucose");
+        assertWithMessage("LimiTTer calibrate_glucose does not offer raw").that(DexCollectionType.offersRawValues(DexCollectionType.LimiTTer)).isFalse();
+
+        Pref.setString(opt, "no_calibration");
+        assertWithMessage("LimiTTer no_calibration does not offer raw").that(DexCollectionType.offersRawValues(DexCollectionType.LimiTTer)).isFalse();
+
+        Pref.setString(opt, "calibrate_raw");
+        Pref.setBoolean(opt2, true);
+        assertWithMessage("LimiTTer external_blukon_algorithm does not offer raw").that(DexCollectionType.offersRawValues(DexCollectionType.LimiTTer)).isFalse();
+    }
+
 }
