@@ -17,6 +17,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.annotations.Expose;
 
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -71,6 +72,18 @@ public class AlertType extends Model {
     @Expose
     @Column(name = "threshold")
     public double threshold;
+
+    @Expose
+    @Column(name = "flap_damper")
+    public boolean flap_damper;
+
+    @Expose
+    @Column(name = "flap_delay_seconds")
+    public int flap_delay_seconds;
+
+    @Expose
+    @Column(name = "flap_max_volatility_seconds")
+    public int flap_max_volatility_seconds;
 
     @Expose
     @Column(name = "all_day")
@@ -132,7 +145,10 @@ public class AlertType extends Model {
                 "ALTER TABLE AlertType ADD COLUMN light INTEGER;",
                 "ALTER TABLE AlertType ADD COLUMN predictive INTEGER;",
                 "ALTER TABLE AlertType ADD COLUMN text TEXT;",
-                "ALTER TABLE AlertType ADD COLUMN time_until_threshold_crossed REAL;"
+                "ALTER TABLE AlertType ADD COLUMN time_until_threshold_crossed REAL;",
+                "ALTER TABLE AlertType ADD COLUMN flap_damper INTEGER;",
+                "ALTER TABLE AlertType ADD COLUMN flap_delay_seconds INTEGER;",
+                "ALTER TABLE AlertType ADD COLUMN flap_max_volatility_seconds INTEGER;"
         };
 
 
@@ -150,7 +166,7 @@ public class AlertType extends Model {
 
 
     public static AlertType get_alert(String uuid) {
-
+        fixUpTable();
         try {
             return new Select()
             .from(AlertType.class)
@@ -168,6 +184,7 @@ public class AlertType extends Model {
      * In case that alerts are turned off, only return the 55.
      */
     public static AlertType get_highest_active_alert(Context context, double bg) {
+        fixUpTable();
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         if(prefs.getLong("alerts_disabled_until", 0) > new Date().getTime()){
             Log.d("NOTIFICATIONS", "Notifications are currently disabled!!");
@@ -206,6 +223,7 @@ public class AlertType extends Model {
         // Chcek the low alerts
 
         final double offset = 0;//KS TODO ActivityRecognizedService.raise_limit_due_to_vehicle_mode() ? ActivityRecognizedService.getVehicle_mode_adjust_mgdl() : 0;
+        AlertType chosen = null;
 
         if(prefs.getLong("low_alerts_disabled_until", 0) > new Date().getTime()){
             Log.i("NOTIFICATIONS", "get_highest_active_alert_helper: Low alerts are currently disabled!! Skipping low alerts");
@@ -220,17 +238,18 @@ public class AlertType extends Model {
 
             for (AlertType lowAlert : lowAlerts) {
                 if(lowAlert.should_alarm(bg-offset)) {
-                    return filter_alert_on_stale(lowAlert,prefs);
+                    chosen = lowAlert;
+                    break;
                 }
             }
         }
 
 
         // If no low alert found or low alerts disabled, check higher alert.
-        if(prefs.getLong("high_alerts_disabled_until", 0) > new Date().getTime()){
+        if (chosen == null && prefs.getLong("high_alerts_disabled_until", 0) > new Date().getTime()){
             Log.i("NOTIFICATIONS", "get_highest_active_alert_helper: High alerts are currently disabled!! Skipping high alerts");
             ;
-        } else {
+        } else if (chosen == null) {
             List<AlertType> HighAlerts  = new Select()
                     .from(AlertType.class)
                     .where("threshold <= ?", bg)
@@ -241,12 +260,48 @@ public class AlertType extends Model {
             for (AlertType HighAlert : HighAlerts) {
                 //Log.e(TAG, "Testing high alert " + HighAlert.toString());
                 if(HighAlert.should_alarm(bg)) {
-                    return filter_alert_on_stale(HighAlert,prefs);
+                    chosen = HighAlert;
+                    break;
                 }
             }
         }
-        // no alert found
-        return null;
+        AlertType flapAlert = flapDamperReady(bg, offset, prefs);
+        if (chosen == null) {
+            chosen = flapAlert;
+        } else if (flapAlert != null) {
+            chosen = HigherAlert(chosen, flapAlert);
+        }
+        if (chosen == null) {
+            return null;
+        }
+        return filter_alert_on_stale(chosen, prefs);
+    }
+
+    private static AlertType flapDamperReady(double bg, double offset, SharedPreferences prefs) {
+        boolean lowDisabled = prefs.getLong("low_alerts_disabled_until", 0) > new Date().getTime();
+        boolean highDisabled = prefs.getLong("high_alerts_disabled_until", 0) > new Date().getTime();
+        List<AlertType> alerts = getAllActive();
+        if (alerts == null) {
+            return null;
+        }
+        AlertType chosen = null;
+        for (AlertType alert : alerts) {
+            if (!alert.flap_damper) {
+                continue;
+            }
+            if (alert.above && highDisabled) {
+                continue;
+            }
+            if (!alert.above && lowDisabled) {
+                continue;
+            }
+            double checkBg = alert.above ? bg : bg - offset;
+            if (!alert.should_alarm(checkBg)) {
+                continue;
+            }
+            chosen = chosen == null ? alert : HigherAlert(chosen, alert);
+        }
+        return chosen;
     }
 
     // returns true, if one allert is up and the second is down
@@ -542,11 +597,64 @@ public class AlertType extends Model {
 
     public boolean should_alarm(double bg) {
 //        Log.e(TAG, "should_alarm called active =  " + active );
-        if(in_time_frame() && active && (beyond_threshold(bg) || trending_to_threshold(bg))) {
-            return true;
-        } else {
+        if (!in_time_frame() || !active) {
             return false;
         }
+        if (!flap_damper) {
+            return beyond_threshold(bg) || trending_to_threshold(bg);
+        }
+        List<FlapDamper.Sample> samples = flapSamples(bg);
+        if (samples == null) {
+            Log.d(TAG_ALERT, "flap damper has no history, using the current reading for " + name);
+            return beyond_threshold(bg) || trending_to_threshold(bg);
+        }
+        boolean fire = FlapDamper.shouldFire(above, threshold, flap_delay_seconds, flap_max_volatility_seconds, samples);
+        if (!fire) {
+            Log.d(TAG_ALERT, "flap damper holding " + name);
+        }
+        return fire;
+    }
+
+    private List<FlapDamper.Sample> flapSamples(double bg) {
+        int windowSec = Math.max(flap_delay_seconds, 0) + Math.max(flap_max_volatility_seconds, 0) + 300;
+        int count = Math.min(2000, Math.max(8, windowSec / 30 + 2));
+        List<BgReading> readings = BgReading.latest(count);
+        if (readings == null || readings.isEmpty()) {
+            return null;
+        }
+        long newestTs = 0;
+        for (BgReading reading : readings) {
+            if (reading.calculated_value > 14 && reading.timestamp > newestTs) {
+                newestTs = reading.timestamp;
+            }
+        }
+        if (newestTs == 0) {
+            return null;
+        }
+        long minTs = newestTs - windowSec * 1000L;
+        double newestBase = 0;
+        for (BgReading reading : readings) {
+            if (reading.timestamp == newestTs) {
+                newestBase = reading.calculated_value;
+                break;
+            }
+        }
+        if (newestBase <= 14) {
+            return null;
+        }
+        double shift = bg - newestBase;
+        List<FlapDamper.Sample> samples = new ArrayList<>();
+        for (BgReading reading : readings) {
+            if (reading.timestamp < minTs || reading.calculated_value <= 14) {
+                continue;
+            }
+            double value = reading.calculated_value + shift;
+            if (value <= 14) {
+                continue;
+            }
+            samples.add(new FlapDamper.Sample(reading.timestamp, value));
+        }
+        return samples.isEmpty() ? null : samples;
     }
 
     public static void testAlert(

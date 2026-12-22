@@ -147,6 +147,80 @@
                             android:layout_alignParentStart="true" />
 
                     </LinearLayout>
+
+                    <CheckBox
+                        android:id="@+id/check_flap_damper"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="20dp"
+                        android:text="@string/flap_damper"
+                        android:textSize="15sp" />
+
+                    <LinearLayout
+                        android:id="@+id/layout_flap_fields"
+                        android:layout_width="fill_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingTop="8dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/view_flap_hint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/flap_damper_hint"
+                            android:textSize="13sp" />
+
+                        <LinearLayout
+                            android:layout_width="fill_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:paddingTop="12dp">
+
+                            <TextView
+                                android:id="@+id/view_flap_delay"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center_vertical"
+                                android:text="@string/flap_delay_seconds"
+                                android:textSize="15sp" />
+
+                            <EditText
+                                android:id="@+id/edit_flap_delay"
+                                android:layout_width="80dp"
+                                android:layout_height="wrap_content"
+                                android:ems="10"
+                                android:inputType="number"
+                                android:singleLine="true"
+                                android:textAlignment="center"
+                                android:textSize="15sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="fill_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:paddingTop="12dp">
+
+                            <TextView
+                                android:id="@+id/view_flap_max"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center_vertical"
+                                android:text="@string/flap_max_volatility_seconds"
+                                android:textSize="15sp" />
+
+                            <EditText
+                                android:id="@+id/edit_flap_max"
+                                android:layout_width="80dp"
+                                android:layout_height="wrap_content"
+                                android:ems="10"
+                                android:inputType="number"
+                                android:singleLine="true"
+                                android:textAlignment="center"
+                                android:textSize="15sp" />
+                        </LinearLayout>
+                    </LinearLayout>
                     <LinearLayout
                         android:orientation="vertical"
                         android:layout_width="fill_parent"
