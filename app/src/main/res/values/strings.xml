@@ -202,6 +202,13 @@
     <string name="home_screen">Home Screen</string>
     <string name="event_logs">Event Logs</string>
     <string name="calibration_graph">Calibration Graph</string>
+    <string name="tx_battery_history">Transmitter battery history</string>
+    <string name="tx_battery_history_empty">At least two readings are needed to show history. Data is collected about once every 12 hours.</string>
+    <string name="tx_battery_voltage_a">Voltage A</string>
+    <string name="tx_battery_voltage_b">Voltage B</string>
+    <string name="tx_battery_axis_day">Transmitter day</string>
+    <string name="tx_battery_day_suffix">d</string>
+    <string name="tx_battery_day_prefix">day</string>
     <string name="glucose_units">Glucose Units</string>
     <string name="mmol_or_mgdl_high_and_low">mmol/l or mg/dl high and low</string>
     <string name="general_settings">General Settings</string>
