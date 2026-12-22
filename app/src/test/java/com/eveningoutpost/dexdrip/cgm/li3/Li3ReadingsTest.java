@@ -2,11 +2,9 @@ package com.eveningoutpost.dexdrip.cgm.li3;
 
 import static com.eveningoutpost.dexdrip.models.JoH.tsl;
 import static com.eveningoutpost.dexdrip.utilitymodels.Constants.DAY_IN_MS;
+import static com.eveningoutpost.dexdrip.utilitymodels.Constants.HOUR_IN_MS;
 import static com.eveningoutpost.dexdrip.utilitymodels.Constants.MINUTE_IN_MS;
 import static com.google.common.truth.Truth.assertThat;
-import static org.robolectric.Shadows.shadowOf;
-
-import android.os.Looper;
 
 import com.activeandroid.query.Delete;
 import com.activeandroid.query.Select;
@@ -23,9 +21,9 @@ import com.eveningoutpost.dexdrip.xdrip;
 import org.junit.After;
 import org.junit.Test;
 import org.robolectric.RuntimeEnvironment;
-import org.robolectric.shadows.ShadowToast;
 
 import java.util.List;
+import java.util.UUID;
 
 import xrwd.li3.Li3SensorState;
 import xrwd.li3.data.HistoricalPage;
@@ -81,6 +79,7 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         Pref.removeItem(Li3Store.PREF_SMOOTHING);
         Pref.removeItem("bypass_calibration_quality_check");
         Pref.removeItem("dex_collection_method");
+        Pref.removeItem("rewrite_history");
         UserError.ExtraLogTags.readPreference("");
         Li3Store.forgetSensor();
         Calibration.deleteAll(); // a stored note calibration would block later tests from deleting the sensor
@@ -881,56 +880,6 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
 
     // ================================================== calibration ==================================================
 
-    /** Li3 is never calibrated: a finger-stick calibration is refused and the reading keeps the sensor's value. */
-    @Test
-    public void calibration_li3_refusedAndReadingUnchanged() {
-        // :: Setup
-        DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
-        readings.onRealtime(reading(1010, 120), now);
-
-        // :: Act
-        Calibration calibration = Calibration.create(100, RuntimeEnvironment.application);
-
-        // :: Verify
-        assertThat(calibration).isNull();
-        assertThat(Calibration.getCalibrationsForSensor(Sensor.currentSensor(), 3)).isEmpty();
-        assertThat(storedAt(1010).calculated_value).isEqualTo(120.0);
-    }
-
-    /**
-     * A refused calibration is an event, not an error: the event log says the source cannot be calibrated, nothing is
-     * logged as an error, and the toast says the sensor cannot be calibrated.
-     */
-    @Test
-    public void calibration_li3_refusalLoggedAsEventWithReason() {
-        // :: Setup
-        DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
-        readings.onRealtime(reading(1010, 120), now);
-
-        // :: Act
-        Calibration.create(100, RuntimeEnvironment.application);
-
-        // :: Verify
-        int events = 0;
-        int errors = 0;
-        for (UserError entry : UserError.all()) {
-            if (!"Calibration".equals(entry.shortError)) {
-                continue;
-            }
-            if (entry.severity == 5 && "Calibration not used: Li3 cannot be calibrated".equals(entry.message)) {
-                events++;
-            }
-            if (entry.severity == 2 || entry.severity == 3) {
-                errors++;
-            }
-        }
-        assertThat(events).isEqualTo(1);
-        assertThat(errors).isEqualTo(0);
-        shadowOf(Looper.getMainLooper()).idle();
-        assertThat(ShadowToast.getTextOfLatestToast())
-                .isEqualTo("This sensor cannot be calibrated.");
-    }
-
     /** A finger-stick kept as a note only is still stored for the graph, and the reading keeps the sensor's value. */
     @Test
     public void calibration_li3NoteOnly_storedAndReadingUnchanged() {
@@ -966,7 +915,307 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         assertThat(storedAt(1010).calculated_value).isEqualTo(120.0);
     }
 
+    // ================================================ Calibration ====================================================
+
+    /** With another collector selected, a reading is stored exactly as before: the sensor's value and no raw value. */
+    @Test
+    public void onRealtime_otherCollector_sameAsFactory() {
+        // :: Setup
+        DexCollectionType.setDexCollectionType(DexCollectionType.DexcomG5);
+
+        // :: Act
+        readings.onRealtime(reading(1000, 120), now);
+
+        // :: Verify
+        BgReading stored = storedAt(1000);
+        assertThat(stored.calculated_value).isEqualTo(120.0);
+        assertThat(stored.raw_data).isEqualTo(BgReading.SPECIAL_RAW_NOT_AVAILABLE);
+        assertThat(stored.filtered_data).isEqualTo(0.0);
+        assertThat(stored.age_adjusted_raw_value).isEqualTo(0.0);
+    }
+
+    /** Before any calibration, a reading keeps the sensor's value and carries it as raw. */
+    @Test
+    public void onRealtime_noCalibration_storesRawValue() {
+        // :: Setup
+        li3Collector();
+
+        // :: Act
+        readings.onRealtime(reading(1000, 120), now);
+
+        // :: Verify
+        BgReading stored = storedAt(1000);
+        assertThat(stored.calculated_value).isEqualTo(120.0);
+        assertThat(stored.raw_data).isEqualTo(120.0);
+        assertThat(stored.filtered_data).isEqualTo(120.0);
+        assertThat(stored.age_adjusted_raw_value).isEqualTo(120.0);
+    }
+
+    /** After a finger-stick 10 mg/dL above the sensor, the next reading is 10 mg/dL above the sensor's value. */
+    @Test
+    public void onRealtime_calibrated_usesCalibration() {
+        // :: Setup
+        li3Collector();
+        readings.onRealtime(reading(1000, 120), now);
+        Calibration.create(130, RuntimeEnvironment.application);
+
+        // :: Act
+        readings.onRealtime(reading(1005, 120), now);
+
+        // :: Verify
+        assertThat(storedAt(1005).calculated_value).isWithin(0.01).of(130.0);
+    }
+
+    /** A calibrated reading that arrives twice for the same minute is stored once. */
+    @Test
+    public void onRealtime_calibrated_repeatedMinute_storedOnce() {
+        // :: Setup
+        li3Collector();
+        readings.onRealtime(reading(1000, 120), now);
+        Calibration.create(130, RuntimeEnvironment.application);
+
+        // :: Act
+        readings.onRealtime(reading(1005, 120), now);
+        readings.onRealtime(reading(1005, 120), now);
+
+        // :: Verify
+        assertThat(readingsAt(1005)).isEqualTo(1);
+    }
+
+    /** A new sensor starts from its own value: the old sensor's calibration does not carry over. */
+    @Test
+    public void onRealtime_newSensorAfterCalibration_factoryValue() {
+        // :: Setup
+        li3Collector();
+        readings.onRealtime(reading(1000, 120), now);
+        Calibration.create(130, RuntimeEnvironment.application);
+        Li3Store.forgetSensor();
+        state = new Li3SensorState("0RRC989AR", "CC:22:DF:B8:F9:59", PIN);
+        state.setActivationMs(now - 1015 * MINUTE_IN_MS); // its life count 1010 is five minutes ago
+        state.applySensorCycle(PatchInfo.parse(Hex.toBytes(PATCH_INFO)));
+        state.setKAuth(KAUTH);
+        Li3Store.saveState(state);
+        Li3Store.ensureSensor(state);
+        readings = new Li3Readings(state);
+
+        // :: Act
+        readings.onRealtime(reading(1010, 120), now);
+
+        // :: Verify
+        assertThat(storedAt(1010).calculated_value).isEqualTo(120.0);
+    }
+
+    /** History that fills a gap after a calibration is calibrated too, and every stored entry is counted. */
+    @Test
+    public void onHistory_calibrated_usesCalibration() {
+        // :: Setup
+        li3Collector();
+        readings.onRealtime(reading(1010, 120), now);
+        Calibration.create(130, RuntimeEnvironment.application);
+
+        // :: Act
+        int stored = readings.onHistory(sameValue(980, 120), now);
+
+        // :: Verify
+        assertThat(stored).isEqualTo(6);
+        for (int lifeCount = 980; lifeCount <= 1005; lifeCount += 5) {
+            assertThat(storedAt(lifeCount).calculated_value).isWithin(0.01).of(130.0);
+        }
+    }
+
+    /** A LO reading stays LO with a calibration stored: the offset is not added to the sensor's marker value. */
+    @Test
+    public void onRealtime_calibratedLow_staysLow() {
+        // :: Setup
+        li3Collector();
+        readings.onRealtime(reading(1000, 120), now);
+        Calibration.create(135, RuntimeEnvironment.application);
+
+        // :: Act
+        readings.onRealtime(reading(1005, 39), now);
+
+        // :: Verify
+        BgReading stored = storedAt(1005);
+        assertThat(stored.calculated_value).isEqualTo(39.0);
+        assertThat(stored.raw_data).isEqualTo(BgReading.SPECIAL_RAW_NOT_AVAILABLE);
+    }
+
+    /**
+     * With smoothing on, a LO reading is stored as the smoothed value, which lies above LO. It is still the sensor's
+     * marker, so the calibration offset is not added to it.
+     */
+    @Test
+    public void onRealtime_calibratedSmoothedLow_notCalibrated() {
+        // :: Setup
+        li3Collector();
+        Pref.setBoolean(Li3Store.PREF_SMOOTHING, true);
+        Pref.setString("libre_filter_length", "25");
+        readings.onRealtime(reading(1000, 120), now);
+        Calibration.create(135, RuntimeEnvironment.application);
+
+        // :: Act
+        readings.onRealtime(reading(1005, 39), now);
+
+        // :: Verify
+        BgReading stored = storedAt(1005);
+        assertThat(stored.calculated_value).isGreaterThan(39.0);
+        assertThat(stored.raw_data).isEqualTo(BgReading.SPECIAL_RAW_NOT_AVAILABLE);
+    }
+
+    /** A HI reading stays HI with a calibration stored: the offset is not taken off the sensor's marker value. */
+    @Test
+    public void onRealtime_calibratedHigh_staysHigh() {
+        // :: Setup
+        li3Collector();
+        readings.onRealtime(reading(1000, 120), now);
+        Calibration.create(100, RuntimeEnvironment.application);
+
+        // :: Act
+        readings.onRealtime(reading(1005, 501), now);
+
+        // :: Verify
+        BgReading stored = storedAt(1005);
+        assertThat(stored.calculated_value).isEqualTo(501.0);
+        assertThat(stored.raw_data).isEqualTo(BgReading.SPECIAL_RAW_NOT_AVAILABLE);
+    }
+
+    /**
+     * History that arrives after a finger-stick fills the gap without moving the calibration's offset. The second
+     * finger-stick comes five minutes after the last reading, as it does on a phone, so the older entries would
+     * otherwise re-estimate the sensor's value at the finger-stick's time; from two calibrations on, that estimate
+     * sets the offset.
+     */
+    @Test
+    public void onHistory_afterCalibration_keepsOffset() {
+        // :: Setup
+        li3Collector();
+        readings.onRealtime(reading(1000, 120), now);
+        Calibration.create(130, RuntimeEnvironment.application);
+        readings.onRealtime(reading(1005, 120), now);
+        Calibration.create(130, RuntimeEnvironment.application);
+
+        // :: Act
+        readings.onHistory(entries(980, 100), now);
+
+        // :: Verify
+        assertThat(Calibration.lastValid().intercept).isWithin(0.01).of(10.0);
+        assertThat(storedAt(995).calculated_value).isWithin(0.01).of(113.0);
+    }
+
+    /**
+     * A calibration made under the fake source before Li3 took over stays with the fake source's xDrip sensor: Li3
+     * starts its own sensor and shows the sensor's value.
+     */
+    @Test
+    public void onRealtime_fakeSourceCalibratedBeforeLi3_factoryValue() {
+        // :: Setup
+        Li3Store.forgetSensor();
+        Sensor.create(now - 2 * HOUR_IN_MS);
+        fakeSourceCalibratedAt150();
+        li3Collector();
+        Li3Store.saveState(state);
+        Li3Store.ensureSensor(state);
+
+        // :: Act
+        readings.onRealtime(reading(1010, 120), now);
+
+        // :: Verify
+        assertThat(storedAt(1010).calculated_value).isEqualTo(120.0);
+        assertThat(Calibration.allForSensor()).isEmpty();
+    }
+
+    /**
+     * A calibration made under the fake source on Li3's own xDrip sensor is outside the Li3 limits, so Li3 does not
+     * use it when it takes over again: the reading keeps the sensor's value.
+     */
+    @Test
+    public void onRealtime_fakeSourceCalibratedOnLi3Sensor_factoryValue() {
+        // :: Setup
+        fakeSourceCalibratedAt150();
+        li3Collector();
+        Li3Store.ensureSensor(state);
+
+        // :: Act
+        readings.onRealtime(reading(1010, 120), now);
+
+        // :: Verify
+        assertThat(storedAt(1010).calculated_value).isEqualTo(120.0);
+    }
+
+    /**
+     * A calibration made under the fake source on Li3's own xDrip sensor is not used by Li3, also when it is within
+     * the Li3 limits: it was not made for Li3, so the reading keeps the sensor's value.
+     */
+    @Test
+    public void onRealtime_fakeSourceCalibratedWithinLimits_factoryValue() {
+        // :: Setup
+        fakeSourceCalibratedAt150();
+        Calibration fake = Calibration.lastValid();
+        fake.slope = 1;
+        fake.intercept = 5;
+        fake.save();
+        li3Collector();
+        Li3Store.ensureSensor(state);
+
+        // :: Act
+        readings.onRealtime(reading(1010, 120), now);
+
+        // :: Verify
+        assertThat(storedAt(1010).calculated_value).isEqualTo(120.0);
+    }
+
+    /**
+     * A Li3 finger-stick taken while glucose changes fast is kept but not valid. The fake source's calibration on the
+     * same xDrip sensor, outside the Li3 limits, is then the latest valid one; it must not rewrite the Li3 reading.
+     */
+    @Test
+    public void fingerStick_notValidWithFakeSourceCalibration_readingKeepsSensorValue() {
+        // :: Setup
+        fakeSourceCalibratedAt150();
+        li3Collector();
+        Li3Store.ensureSensor(state);
+        readings.onRealtime(reading(1010, 200), now);
+
+        // :: Act
+        Calibration.create(205, RuntimeEnvironment.application);
+
+        // :: Verify
+        assertThat(Calibration.last().bg).isEqualTo(205.0);
+        assertThat(Calibration.last().isValid()).isFalse();
+        assertThat(storedAt(1010).calculated_value).isEqualTo(200.0);
+    }
+
     // ==================================================== helpers ====================================================
+
+    private static void li3Collector() {
+        DexCollectionType.setDexCollectionType(DexCollectionType.Li3);
+    }
+
+
+    /**
+     * Three fake-source readings with raw 120 on the current xDrip sensor, then its initial calibration at 150: an
+     * offset of 30 mg/dL, outside the Li3 limits. The readings are stored as the fake source stores them before any
+     * calibration; creating them through BgReading.create trips an assertion that only test runs enable.
+     */
+    private void fakeSourceCalibratedAt150() {
+        DexCollectionType.setDexCollectionType(DexCollectionType.Mock);
+        Pref.setBoolean("bypass_calibration_quality_check", true);
+        Sensor sensor = Sensor.currentSensor();
+        for (int minutesAgo = 14; minutesAgo >= 4; minutesAgo -= 5) {
+            BgReading bgr = new BgReading();
+            bgr.sensor = sensor;
+            bgr.sensor_uuid = sensor.uuid;
+            bgr.uuid = UUID.randomUUID().toString();
+            bgr.timestamp = now - minutesAgo * MINUTE_IN_MS;
+            bgr.time_since_sensor_started = bgr.timestamp - sensor.started_at;
+            bgr.raw_data = 120;
+            bgr.filtered_data = 120;
+            bgr.age_adjusted_raw_value = 120;
+            bgr.save();
+        }
+        Calibration.initialCalibration(150, 150, RuntimeEnvironment.application);
+        assertThat(Calibration.lastValid()).isNotNull();
+    }
 
     /** Readings for a sensor taken over without a scan, so no warm-up or wear is stored for it. */
     private Li3Readings readingsWithoutCycle(long activationMs) {
