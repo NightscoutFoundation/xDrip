@@ -49,6 +49,7 @@ import com.eveningoutpost.dexdrip.services.broadcastservice.Const;
 import com.eveningoutpost.dexdrip.xdrip;
 
 import java.util.Date;
+import java.util.concurrent.atomic.AtomicReferenceFieldUpdater;
 
 import lombok.Getter;
 
@@ -333,7 +334,7 @@ public class AlertPlayer {
         int currentPriority = getPriority(activeTag);
 
         // Case 1: BLOCKING (New sound is lower priority than the one currently making noise)
-        if (mediaPlayer != null && mediaPlayer.isPlaying() && currentPriority > priority) {
+        if (playerIsPlaying() && currentPriority > priority) {
             UserError.Log.e(TAG, tag + " ignored. " + activeTag + " (P" + currentPriority + ") is playing.");
             return;
         }
@@ -369,6 +370,7 @@ public class AlertPlayer {
         mediaPlayer.setOnCompletionListener(mp -> {
             Log.i(TAG, "playFile: onCompletion called (finished playing) ");
             activeTag = "";
+            discardPlayerIfSame(mp); // mp is released below so the field must not keep pointing at it
             delayedMediaPlayerRelease(mp);
             JoH.threadSleep(300);
             revertCurrentVolume(streamType); // Make sure activeTag is set to empty before this line.
@@ -378,6 +380,7 @@ public class AlertPlayer {
         mediaPlayer.setOnErrorListener((mp, what, extra) -> {
             Log.e(TAG, "playFile: onError called (what: " + what + ", extra: " + extra);
             activeTag = "";
+            discardPlayerIfSame(mp); // a player in the error state must not stay referenced
             // possibly media player error; release is handled in onCompletionListener
             return false;
         });
@@ -445,7 +448,7 @@ public class AlertPlayer {
             mediaPlayer.setLooping(false);
             mediaPlayer.setOnPreparedListener(mp -> {
                 adjustCurrentVolumeForAlert(streamType, volumeFrac, overrideSilentMode);
-                mediaPlayer.start();
+                mp.start(); // the player that got ready, even if the field has moved on
             });
 
             mediaPlayer.prepareAsync();
@@ -456,6 +459,33 @@ public class AlertPlayer {
             Log.wtf(TAG, "Playfile: Concurrency related illegal state exception: " + e.toString());
             handlePlaybackFailure();
         }
+    }
+
+    /**
+     * Safe wrapper around MediaPlayer.isPlaying() as the native method throws
+     * IllegalStateException when the player engine has been released or has
+     * errored. A player in that state is by definition not making any noise so
+     * we report false and drop the stale reference.
+     */
+    private boolean playerIsPlaying() {
+        final MediaPlayer mp = mediaPlayer;
+        if (mp == null) return false;
+        try {
+            return mp.isPlaying();
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            Log.d(TAG, "playerIsPlaying: discarding unusable media player: " + e);
+            discardPlayerIfSame(mp);
+            return false;
+        }
+    }
+
+    // Only null the field if it still points at the player we are done with - a
+    // newer player may already have replaced it when a higher priority sound preempted us.
+    private static final AtomicReferenceFieldUpdater<AlertPlayer, MediaPlayer> PLAYER =
+            AtomicReferenceFieldUpdater.newUpdater(AlertPlayer.class, MediaPlayer.class, "mediaPlayer");
+
+    private void discardPlayerIfSame(final MediaPlayer mp) {
+        PLAYER.compareAndSet(this, mp, null);
     }
 
     // Handle fatal synchronization failure exits
