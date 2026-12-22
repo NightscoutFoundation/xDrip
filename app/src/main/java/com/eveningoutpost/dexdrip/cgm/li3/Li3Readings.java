@@ -6,10 +6,12 @@ import static com.eveningoutpost.dexdrip.xdrip.gs;
 
 import com.eveningoutpost.dexdrip.R;
 import com.eveningoutpost.dexdrip.models.BgReading;
+import com.eveningoutpost.dexdrip.models.Calibration;
 import com.eveningoutpost.dexdrip.models.JoH;
 import com.eveningoutpost.dexdrip.models.UserError;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
 import com.eveningoutpost.dexdrip.utilitymodels.StatusItem;
+import com.eveningoutpost.dexdrip.xdrip;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -37,8 +39,7 @@ public final class Li3Readings {
     private static final String TAG = "Li3";
     private static final String SOURCE = "Li3";
 
-    // LO and HI arrive as 39 and 501, which xDrip shows as LOW and HIGH
-    private static final int MIN_MGDL = 39;
+    // HI arrives as 501, which xDrip shows as HIGH; a low value arrives as the sensor sent it
     private static final int MAX_MGDL = 501;
     private static final long KEEP_RECENT_MS = 60 * MINUTE_IN_MS;
     /** A realtime reading is the sensor's current minute; this allows for the start time being off either way. */
@@ -122,7 +123,7 @@ public final class Li3Readings {
             return false;
         }
         boolean isNew = BgReading.getForPreciseTimestamp(timestamp, MINUTE_IN_MS) == null;
-        BgReading bgr = BgReading.bgReadingInsertFromGluPro(value, timestamp, SOURCE);
+        BgReading bgr = store(value, isMarker(mgdl), timestamp, false);
         if (bgr == null) {
             UserError.Log.d(TAG, "Life count " + lifeCount + " not stored: xDrip refused the reading");
             return false;
@@ -161,7 +162,7 @@ public final class Li3Readings {
             if (BgReading.getForPreciseTimestamp(timestamp, MINUTE_IN_MS, false) != null) {
                 continue;
             }
-            if (BgReading.bgReadingInsertFromGluPro(entry.mgdl, timestamp, SOURCE) != null) {
+            if (store(entry.mgdl, isMarker(entry.mgdl), timestamp, true) != null) {
                 stored++;
             }
         }
@@ -238,10 +239,51 @@ public final class Li3Readings {
         return si;
     }
 
+    /**
+     * True for a value that is never calibrated: HI, which is the sensor's marker and not a value, and anything at or
+     * under xDrip's minimum, which the calibrated path would change.
+     */
+    private static boolean isMarker(double mgdl) {
+        return mgdl <= BgReading.BG_READING_MINIMUM_VALUE || mgdl >= MAX_MGDL;
+    }
+
+    /**
+     * Stores one value, or returns the reading already stored within a minute of its time. The value is also kept as
+     * the raw value, so a finger-stick can be compared with it, and once there is a valid calibration the reading goes
+     * through it. Until then, or when the calibration was not made for Li3 or is outside the Li3 limits, the reading is
+     * the sensor's value. {@link #refusal} has already kept the value inside the range the shared insert would accept.
+     * A marker or low value is never calibrated, also when smoothing has moved the value off it: a calibration must not
+     * move it off the alarm limits.
+     *
+     * @param quick history: skip the per-reading work a live reading gets
+     * @return the stored reading, or null when none was saved
+     */
+    private BgReading store(double value, boolean marker, long timestamp, boolean quick) {
+        if (!Li3Store.isCollector() || marker) {
+            return BgReading.bgReadingInsertFromGluPro(value, timestamp, SOURCE);
+        }
+        BgReading existing = BgReading.getForPreciseTimestamp(timestamp, MINUTE_IN_MS);
+        if (existing != null) {
+            return existing;
+        }
+        if (Calibration.lastValidForLi3() == null) {
+            BgReading bgr = BgReading.bgReadingInsertFromGluPro(value, timestamp, SOURCE);
+            if (bgr != null) {
+                bgr.raw_data = value;
+                bgr.filtered_data = value;
+                bgr.age_adjusted_raw_value = value;
+                bgr.save();
+            }
+            return bgr;
+        }
+        BgReading bgr = BgReading.create(value * 1000, value * 1000, xdrip.getAppContext(), timestamp, quick, SOURCE);
+        return bgr.getId() == null ? null : bgr;
+    }
+
     /** Why a value at this life count is not stored, or null when it can be. */
     private String refusal(int lifeCount, Integer mgdl, long nowMs) {
-        if (mgdl == null || mgdl < MIN_MGDL || mgdl > MAX_MGDL) {
-            return REFUSED_VALUE + mgdl + " outside " + MIN_MGDL + "-" + MAX_MGDL;
+        if (mgdl == null || mgdl < 1 || mgdl > MAX_MGDL) {
+            return REFUSED_VALUE + mgdl + " outside 1-" + MAX_MGDL;
         }
         if (!state.lifecycle().usable(lifeCount)) {
             return state.lifecycle().phase(lifeCount).name().toLowerCase(Locale.ROOT);
