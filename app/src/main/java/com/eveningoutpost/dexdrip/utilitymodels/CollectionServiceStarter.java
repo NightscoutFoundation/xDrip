@@ -239,6 +239,13 @@ public class CollectionServiceStarter {
 
     private void start(Context context, String collection_method) {
         Log.d(TAG, "start called: " + collection_method);
+        if (collection_method != null && !collection_method.equals("Disabled")
+                && !collection_method.equals(PersistentStore.getString("last_active_collector"))) {
+            if (!PersistentStore.getString("last_active_collector").isEmpty()) {
+                PersistentStore.setLong("last_collector_change", JoH.tsl());
+            }
+            PersistentStore.setString("last_active_collector", collection_method);
+        }
         this.mContext = context;
         xdrip.checkAppContext(context);
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this.mContext);

@@ -77,6 +77,7 @@ public enum DexCollectionType {
     private static final HashSet<DexCollectionType> alwaysNativeCal = new HashSet<>();
     private static final HashSet<DexCollectionType> noCalibration = new HashSet<>();
     private static final HashSet<DexCollectionType> usesBattery = new HashSet<>();
+    private static final HashSet<DexCollectionType> offersRawValues = new HashSet<>();
     private static final HashSet<DexCollectionType> usesDexcomRaw = new HashSet<>();
     private static final HashSet<DexCollectionType> usesTransmitterBattery = new HashSet<>();
     private static final HashSet<DexCollectionType> newerCollector = new HashSet<>();
@@ -98,6 +99,7 @@ public enum DexCollectionType {
         Collections.addAll(usesBtWixel, BluetoothWixel, LimiTTer, WifiBlueToothWixel, LimiTTerWifi); // Name is misleading here, should probably be using dexcollectionservice
         Collections.addAll(usesWifi, WifiBlueToothWixel, WifiWixel, WifiDexBridgeWixel, Mock, LimiTTerWifi, LibreWifi);
         Collections.addAll(usesXbridge, DexbridgeWixel, WifiDexBridgeWixel);
+        Collections.addAll(offersRawValues, BluetoothWixel, DexbridgeWixel, WifiWixel, WifiBlueToothWixel, DexcomG5, WifiDexBridgeWixel, LimiTTer, LibreAlarm, LimiTTerWifi, LibreWifi, Mock, Medtrum);
         Collections.addAll(usesFiltered, DexbridgeWixel, WifiDexBridgeWixel, DexcomG5, WifiWixel, Follower, Mock); // Bluetooth and Wifi+Bluetooth need dynamic mode
         Collections.addAll(usesLibre, LimiTTer, LibreAlarm, LimiTTerWifi, LibreWifi, LibreReceiver);
         Collections.addAll(isPassive, NSEmulator, NSFollow, SHFollow, WebFollow, LibreReceiver, UiBased, CLFollow, AidexReceiver);
@@ -170,6 +172,22 @@ public enum DexCollectionType {
 
     public static boolean hasLibre(DexCollectionType t) {
         return usesLibre.contains(t);
+    }
+
+    public static boolean offersRawValues() {
+        return offersRawValues(getDexCollectionType());
+    }
+
+    public static boolean offersRawValues(DexCollectionType type) {
+        if (hasLibre(type)) {
+            if (Pref.getBooleanDefaultFalse("external_blukon_algorithm")) {
+                return false;
+            }
+            if (!Pref.getString("calibrate_external_libre_2_algorithm_type", "calibrate_raw").equals("calibrate_raw")) {
+                return false;
+            }
+        }
+        return offersRawValues.contains(type);
     }
 
     /** Whether the collector's sensor is scanned with NFC, so the NFC settings apply to it. */
