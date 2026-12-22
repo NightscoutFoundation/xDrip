@@ -157,6 +157,7 @@ public class NightscoutFollow {
         service = null;
         PumpStatus.setBattery(-1);
         PumpStatus.setReservoir(-1);
+        PumpStatus.setBolusIoB(-1);
         NightscoutFollowService.clearUploaderStatus();
         UserError.Log.d(TAG, "Instance reset");
         CollectionServiceStarter.restartCollectionServiceBackground();
@@ -177,6 +178,11 @@ public class NightscoutFollow {
             PumpStatus.setReservoir(ds.pump.reservoir);
         }
 
+        final Double bolusIob = resolveBolusIob(ds);
+        if (bolusIob != null) {
+            PumpStatus.setBolusIoB(bolusIob);
+        }
+
         NightscoutFollowService.updateUploaderStatus(uploaderBat, ds.isCharging);
     }
 
@@ -184,6 +190,19 @@ public class NightscoutFollow {
         if (ds.uploaderBattery != null) return ds.uploaderBattery;
         if (ds.uploader != null) return ds.uploader.battery;
         return null;
+    }
+
+    /**
+     * Bolus IOB from {@code pump.iob}. {@code bolusiob} wins; {@code iob} is used only when
+     * bolusiob is absent. {@code 0.0} is a real reading. Null, non-finite, and negative values
+     * are ignored so a bad sample does not clear the last good one.
+     */
+    private static Double resolveBolusIob(final DeviceStatus ds) {
+        if (ds.pump == null || ds.pump.iob == null) return null;
+        final DeviceStatus.Pump.Iob iob = ds.pump.iob;
+        final Double raw = iob.bolusiob != null ? iob.bolusiob : iob.iob;
+        if (raw == null || !Double.isFinite(raw) || raw < 0d) return null;
+        return raw;
     }
 
     /**

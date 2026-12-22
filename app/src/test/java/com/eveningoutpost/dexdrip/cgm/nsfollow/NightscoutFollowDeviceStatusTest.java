@@ -196,4 +196,79 @@ public class NightscoutFollowDeviceStatusTest extends RobolectricTestWithConfig 
         assertThat(result.get(0).pump.battery).isNotNull();
         assertThat(result.get(0).pump.battery.percent).isEqualTo(87);
     }
+
+    @Test
+    public void getDeviceStatus_parsesPumpBolusIob() throws Exception {
+        // :: Setup
+        server.enqueue(new MockResponse()
+                .setBody("[{\"pump\":{\"iob\":{\"bolusiob\":1.25,\"iob\":3.5}},\"date\":1700000000000}]"));
+
+        // :: Act
+        List<DeviceStatus> result = api.getDeviceStatus(null).execute().body();
+
+        // :: Verify
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).pump).isNotNull();
+        assertThat(result.get(0).pump.iob).isNotNull();
+        assertThat(result.get(0).pump.iob.bolusiob).isWithin(0.001).of(1.25);
+        assertThat(result.get(0).pump.iob.iob).isWithin(0.001).of(3.5);
+    }
+
+    @Test
+    public void getDeviceStatus_parsesPumpIobFallback_whenBolusiobAbsent() throws Exception {
+        // :: Setup
+        server.enqueue(new MockResponse()
+                .setBody("[{\"pump\":{\"iob\":{\"iob\":0.8}},\"date\":1700000000000}]"));
+
+        // :: Act
+        List<DeviceStatus> result = api.getDeviceStatus(null).execute().body();
+
+        // :: Verify
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).pump.iob.bolusiob).isNull();
+        assertThat(result.get(0).pump.iob.iob).isWithin(0.001).of(0.8);
+    }
+
+    @Test
+    public void getDeviceStatus_parsesZeroBolusIob() throws Exception {
+        // :: Setup — JSON 0 must stay 0.0, not null
+        server.enqueue(new MockResponse()
+                .setBody("[{\"pump\":{\"iob\":{\"bolusiob\":0}},\"date\":1700000000000}]"));
+
+        // :: Act
+        List<DeviceStatus> result = api.getDeviceStatus(null).execute().body();
+
+        // :: Verify
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).pump.iob.bolusiob).isWithin(0.001).of(0.0);
+    }
+
+    @Test
+    public void getDeviceStatus_leavesPumpIobNull_whenAbsent() throws Exception {
+        // :: Setup
+        server.enqueue(new MockResponse()
+                .setBody("[{\"pump\":{\"reservoir\":11.5},\"date\":1700000000000}]"));
+
+        // :: Act
+        List<DeviceStatus> result = api.getDeviceStatus(null).execute().body();
+
+        // :: Verify
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).pump.iob).isNull();
+    }
+
+    @Test
+    public void getDeviceStatus_leavesPumpIobNull_whenJsonNull() throws Exception {
+        // :: Setup
+        server.enqueue(new MockResponse()
+                .setBody("[{\"pump\":{\"iob\":null,\"reservoir\":11.5},\"date\":1700000000000}]"));
+
+        // :: Act
+        List<DeviceStatus> result = api.getDeviceStatus(null).execute().body();
+
+        // :: Verify
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).pump.iob).isNull();
+        assertThat(result.get(0).pump.reservoir).isWithin(0.001).of(11.5);
+    }
 }

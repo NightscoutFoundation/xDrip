@@ -44,6 +44,7 @@ public class NightscoutFollowDeviceStatusWorkTest extends RobolectricTestWithCon
         // Reset PumpStatus to unset state
         PumpStatus.setBattery(-1);
         PumpStatus.setReservoir(-1);
+        PumpStatus.setBolusIoB(-1);
         // Clear rate limiter so devicestatus fetch is not throttled
         JoH.clearRatelimit("nsfollow-devicestatus");
         // uploaderCharging is a static volatile Boolean that Robolectric does not reset between
@@ -145,6 +146,32 @@ public class NightscoutFollowDeviceStatusWorkTest extends RobolectricTestWithCon
 
         // :: Verify
         assertThat(PumpStatus.getReservoirString()).contains("14.5");
+    }
+
+    @Test
+    public void work_appliesBolusIobToPumpStatus_whenDeviceStatusReturned() throws Exception {
+        // :: Setup
+        usePathDispatcher("[{\"pump\":{\"iob\":{\"bolusiob\":1.25}},\"date\":1700000000000}]");
+
+        // :: Act
+        NightscoutFollow.work(false);
+        awaitAtMost(() -> Math.abs(PumpStatus.getBolusIoB() - 1.25) < 0.001);
+
+        // :: Verify
+        assertThat(PumpStatus.getBolusIoB()).isWithin(0.001).of(1.25);
+    }
+
+    @Test
+    public void work_appliesIobFallbackToPumpStatus_whenBolusiobAbsent() throws Exception {
+        // :: Setup
+        usePathDispatcher("[{\"pump\":{\"iob\":{\"iob\":0.0}},\"date\":1700000000000}]");
+
+        // :: Act
+        NightscoutFollow.work(false);
+        awaitAtMost(() -> PumpStatus.getBolusIoB() == 0.0);
+
+        // :: Verify — 0.0 must not be treated as missing
+        assertThat(PumpStatus.getBolusIoB()).isWithin(0.001).of(0.0);
     }
 
     @Test
