@@ -1394,16 +1394,16 @@ public class BgGraphBuilder {
                 } else if (unitized(bgReading.calculated_value) >= lowMark) {
                     val ppx = new HPointValue((double) (bgReading.timestamp / FUZZER), (float) unitized(bgReading.calculated_value));
                     inRangeValues.add(ppx);
-                } else if (bgReading.calculated_value >= 40) {
+                } else if (bgReading.calculated_value >= BgReading.BG_READING_MINIMUM_VALUE) {
                     lowValues.add(new HPointValue((double) (bgReading.timestamp / FUZZER), (float) unitized(bgReading.calculated_value)));
                 } else if (bgReading.calculated_value > 13) {
-                    lowValues.add(new HPointValue((double) (bgReading.timestamp / FUZZER), (float) unitized(40)));
+                    lowValues.add(new HPointValue((double) (bgReading.timestamp / FUZZER), (float) unitized(BgReading.BG_READING_MINIMUM_VALUE)));
                 }
 
-                if (illustrate_backfilled_data && bgReading.calculated_value > 13 && bgReading.calculated_value < 400 && bgReading.isBackfilled()) {
+                if (illustrate_backfilled_data && bgReading.calculated_value > 13 && bgReading.calculated_value < BgReading.BG_READING_MAXIMUM_VALUE && bgReading.isBackfilled()) {
                     backfillValues.add(bgReadingToPoint(bgReading));
                 }
-                if (illustrate_remote_data && bgReading.calculated_value > 13 && bgReading.calculated_value < 400 && bgReading.isRemote()) {
+                if (illustrate_remote_data && bgReading.calculated_value > 13 && bgReading.calculated_value < BgReading.BG_READING_MAXIMUM_VALUE && bgReading.isRemote()) {
                     remoteValues.add(bgReadingToPoint(bgReading));
                 }
 
@@ -2309,9 +2309,9 @@ public class BgGraphBuilder {
 
     public static String unitized_string(double value, boolean doMgdl) {
         final DecimalFormat df = new DecimalFormat("#");
-        if (value >= 400) {
+        if (value >= BgReading.BG_READING_MAXIMUM_VALUE) {
             return "HIGH";
-        } else if (value >= 40) {
+        } else if (value >= BgReading.BG_READING_MINIMUM_VALUE) {
             if (doMgdl) {
                 df.setMaximumFractionDigits(0);
                 return df.format(value);
@@ -2321,7 +2321,7 @@ public class BgGraphBuilder {
                 df.setMinimumFractionDigits(1);
                 return df.format(mmolConvert(value));
             }
-        } else if (value > 12) {
+        } else if (value > 12 || !DexCollectionType.getDexCollectionType().equals(DexCollectionType.DexcomG5)) {
             return "LOW";
         } else {
             switch ((int) value) {
