@@ -819,9 +819,9 @@ public class AlertPlayer {
         }
 
         if (sound && profile != ALERT_PROFILE_VIBRATE_ONLY && (overrideSilent || (!isSilentMode && !isVibrateMode))) {
-            int stream = overrideSilent ? AudioManager.STREAM_ALARM : AudioManager.STREAM_MUSIC;
-            int maxVol = getMaxVolume(stream);
-            float volumeFrac = maxVol > 0 ? (float) getVolume(stream) / maxVol : minVolume;
+            // Always use the Alarm volume slider for Other alerts, regardless of overrideSilent or playback stream.
+            int maxVol = getMaxVolume(AudioManager.STREAM_ALARM);
+            float volumeFrac = maxVol > 0 ? (float) getVolume(AudioManager.STREAM_ALARM) / maxVol : minVolume;
 
             if (volumeFrac < minVolume && (overrideSilent || volumeFrac > 0)) {
                 volumeFrac = minVolume;
