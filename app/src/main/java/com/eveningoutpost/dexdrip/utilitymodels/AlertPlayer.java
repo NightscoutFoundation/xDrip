@@ -820,9 +820,9 @@ public class AlertPlayer {
         }
 
         if (sound && profile != ALERT_PROFILE_VIBRATE_ONLY && (overrideSilent || (!isSilentMode && !isVibrateMode))) {
-            // Always use the Alarm volume slider for Other alerts, regardless of overrideSilent or playback stream.
-            int maxVol = getMaxVolume(AudioManager.STREAM_ALARM);
-            float volumeFrac = maxVol > 0 ? (float) getVolume(AudioManager.STREAM_ALARM) / maxVol : minVolume;
+            int volumeStream = (priority >= 80) ? AudioManager.STREAM_ALARM : AudioManager.STREAM_NOTIFICATION;
+            int maxVol = getMaxVolume(volumeStream);
+            float volumeFrac = maxVol > 0 ? (float) getVolume(volumeStream) / maxVol : minVolume;
 
             if (volumeFrac < minVolume && (overrideSilent || volumeFrac > 0)) {
                 volumeFrac = minVolume;
@@ -858,8 +858,8 @@ public class AlertPlayer {
         if (t.contains("persistent_high_alert")) return 87;
         if (t.contains("high_glucose_level")) return 85;
         if (t.contains("bg_predict_alert")) return 80;
-        // The default sound for the items above this line is our default alarm sound.
-        // The default sound for the items below this line is our default notification sound.
+        // The default sound for the items above this line is our default alarm sound, and they follow the Alarm volume slider.
+        // The default sound for the items below this line is our default notification sound, and they follow the Notification volume slider.
         if (t.contains("bg_fall_alert") || t.contains("bg_rise_alert")) return 75;
         // If the phone is in DND and override silent mode is not enabled for an item above this line, we create a trigger log.
         if (t.contains("sensor_expiry")) return 60;

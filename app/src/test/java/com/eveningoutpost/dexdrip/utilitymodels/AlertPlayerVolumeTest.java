@@ -239,4 +239,77 @@ public class AlertPlayerVolumeTest extends RobolectricTestWithConfig {
                 .isEqualTo(expectedAlarm);
     }
 
+    /** Items below priority 80 (e.g., sensor expiry) follow the Notification slider, not the high Alarm slider. */
+    @Test
+    public void lowPriorityNotificationFollowsNotificationSliderInsteadOfAlarmSlider() {
+        final int maxNotif = audioManager.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION);
+        final int maxMusic = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        final int maxAlarm = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+        final int notifLevel = 2;
+
+        audioManager.setStreamVolume(AudioManager.STREAM_ALARM, maxAlarm, 0);
+        audioManager.setStreamVolume(AudioManager.STREAM_NOTIFICATION, notifLevel, 0);
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0);
+
+        AlertPlayer.getPlayer().triggerSoundAndVibration(
+                xdrip.getAppContext(), true, "default_notification", false, 0f, "sensor_expiry", false, null);
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
+
+        final int expectedMusic = (int) (maxMusic * ((float) notifLevel / maxNotif));
+        assertWithMessage("Media stream volume matches Notification slider during sensor expiry notification")
+                .that(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC))
+                .isEqualTo(expectedMusic);
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        assertWithMessage("Media stream volume restored to 0 after sensor expiry notification")
+                .that(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC))
+                .isEqualTo(0);
+    }
+
+    /** Rising/falling fast alerts (priority 75, below 80) follow the Notification slider even when Override Silent is on. */
+    @Test
+    public void riseAlertFollowsNotificationSliderEvenWithOverrideSilentOn() {
+        final int maxNotif = audioManager.getStreamMaxVolume(AudioManager.STREAM_NOTIFICATION);
+        final int maxAlarm = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+        final int notifLevel = Math.max(1, maxNotif / 2);
+
+        audioManager.setStreamVolume(AudioManager.STREAM_ALARM, maxAlarm, 0);
+        audioManager.setStreamVolume(AudioManager.STREAM_NOTIFICATION, notifLevel, 0);
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0);
+
+        // With overrideSilent = true, playback runs on STREAM_ALARM scaled to Notification slider's percentage
+        AlertPlayer.getPlayer().triggerSoundAndVibration(
+                xdrip.getAppContext(), true, "default", true, 0f, "bg_rise_alert", false, null);
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
+
+        final int expectedAlarm = (int) (maxAlarm * ((float) notifLevel / maxNotif));
+        assertWithMessage("Alarm stream volume scaled to Notification slider percentage for rise alert")
+                .that(audioManager.getStreamVolume(AudioManager.STREAM_ALARM))
+                .isEqualTo(expectedAlarm);
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        assertWithMessage("Alarm stream volume restored after rise alert")
+                .that(audioManager.getStreamVolume(AudioManager.STREAM_ALARM))
+                .isEqualTo(maxAlarm);
+    }
+
+    /** When Notification slider is 0 and minVolume is 0, low-priority notifications do not play sound. */
+    @Test
+    public void lowPriorityNotificationIsSilentWhenNotificationSliderIsZero() {
+        audioManager.setStreamVolume(AudioManager.STREAM_ALARM, 5, 0);
+        audioManager.setStreamVolume(AudioManager.STREAM_NOTIFICATION, 0, 0);
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 3, 0);
+
+        AlertPlayer.getPlayer().triggerSoundAndVibration(
+                xdrip.getAppContext(), true, "default_notification", false, 0f, "general_notification", false, null);
+
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
+
+        assertWithMessage("players created when Notification slider is 0")
+                .that(createdPlayers)
+                .isEmpty();
+    }
+
 }
