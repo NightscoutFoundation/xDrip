@@ -114,7 +114,6 @@ public class AlertPlayer {
     private volatile static AlertPlayer alertPlayerInstance;
     private final static String TAG = AlertPlayer.class.getSimpleName();
     private volatile MediaPlayer mediaPlayer = null;
-    private final AudioManager manager = (AudioManager)xdrip.getAppContext().getSystemService(Context.AUDIO_SERVICE);
     public static volatile String activeTag = ""; // Tag for the currently active sound or vibration event
     volatile int volumeBeforeAlert = -1;
     volatile int volumeForThisAlert = -1;
@@ -138,6 +137,11 @@ public class AlertPlayer {
     private final AudioManager.OnAudioFocusChangeListener focusChangeListener =
             focusChange -> Log.d(TAG, "Audio focus changes to: " + focusChange);
 
+    private AudioManager manager() {
+        final Context ctx = xdrip.getAppContext();
+        return ctx != null ? (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE) : null;
+    }
+
     public static synchronized AlertPlayer getPlayer() {
         if(alertPlayerInstance == null) {
             Log.i(TAG,"getPlayer: Creating a new AlertPlayer");
@@ -157,7 +161,7 @@ public class AlertPlayer {
             final int focus = AudioFocusType.getAlarmAudioFocusType();
             if (focus != 0) {
                 UserError.Log.d(TAG, "Calling request audio focus");
-                manager.requestAudioFocus(focusChangeListener, streamType, focus);
+                manager().requestAudioFocus(focusChangeListener, streamType, focus);
             }
         } catch (Exception e) {
             UserError.Log.wtf(TAG, "Failed to get audio focus: " + e);
@@ -167,7 +171,7 @@ public class AlertPlayer {
     private void releaseAudioFocus() {
         UserError.Log.d(TAG, "Calling release audio focus");
         try {
-            manager.abandonAudioFocus(focusChangeListener);
+            manager().abandonAudioFocus(focusChangeListener);
         } catch (Exception e) {
             UserError.Log.wtf(TAG, "Failed to release audio focus: " + e);
         }
@@ -330,7 +334,7 @@ public class AlertPlayer {
     }
 
 
-    protected synchronized void playFile(final Context ctx, final String fileName, final float volumeFrac, final boolean forceSpeaker, final boolean overrideSilentMode, final int priority, final String tag) {
+    protected synchronized void playFile(final Context ctx, final String fileName, final float volumeFrac, final boolean forceSpeaker, final int priority, final String tag) {
         int currentPriority = getPriority(activeTag);
 
         // Case 1: BLOCKING (New sound is lower priority than the one currently making noise)
@@ -447,7 +451,7 @@ public class AlertPlayer {
             mediaPlayer.setAudioStreamType(streamType);
             mediaPlayer.setLooping(false);
             mediaPlayer.setOnPreparedListener(mp -> {
-                adjustCurrentVolumeForAlert(streamType, volumeFrac, overrideSilentMode);
+                adjustCurrentVolumeForAlert(streamType, volumeFrac);
                 mp.start(); // the player that got ready, even if the field has moved on
             });
 
@@ -498,7 +502,7 @@ public class AlertPlayer {
         }
     }
 
-    private synchronized void adjustCurrentVolumeForAlert(final int streamType, final float volumeFrac, final boolean overrideSilentMode) {
+    private synchronized void adjustCurrentVolumeForAlert(final int streamType, final float volumeFrac) {
         final int maxVolume = getMaxVolume(streamType);
         if (maxVolume < 0) {
             UserError.Log.wtf(TAG, "Cannot get max volume to adjust current volume!");
@@ -511,10 +515,7 @@ public class AlertPlayer {
         volumeForThisAlert = (int) (maxVolume * volumeFrac);
         Log.d(TAG, "before playing volumeBeforeAlert " + volumeBeforeAlert + " volumeForThisAlert " + volumeForThisAlert);
         // adjust volume if we are allowed and it needs adjusting
-        if (volumeForThisAlert != 0
-                && (volumeBeforeAlert <= 0 && overrideSilentMode)
-                || (volumeBeforeAlert > 0 && volumeBeforeAlert != volumeForThisAlert)) {
-
+        if (volumeForThisAlert > 0 && volumeBeforeAlert != volumeForThisAlert) {
             setVolume(streamType, volumeForThisAlert);
         }
     }
@@ -537,7 +538,7 @@ public class AlertPlayer {
 
     private int getVolume(final int streamType) {
         try {
-            return manager.getStreamVolume(streamType);
+            return manager().getStreamVolume(streamType);
         } catch (Exception e) {
             UserError.Log.wtf(TAG, "Exception getting volume: " + e);
             return -1;
@@ -546,7 +547,7 @@ public class AlertPlayer {
 
     private int getMaxVolume(final int streamType) {
         try {
-            return manager.getStreamMaxVolume(streamType);
+            return manager().getStreamMaxVolume(streamType);
         } catch (Exception e) {
             UserError.Log.wtf(TAG, "Exception getting max volume: " + e);
             return -1;
@@ -554,12 +555,12 @@ public class AlertPlayer {
     }
 
     private void setVolume(final int streamType, final int volume) {
-        if (manager == null) {
+        if (manager() == null) {
             UserError.Log.e(TAG, "AudioManager was null when doing setVolume!");
             return;
         }
         try {
-            manager.setStreamVolume(streamType, volume, 0);
+            manager().setStreamVolume(streamType, volume, 0);
             Log.d(TAG, "Adjusted volume to: " + volume);
         } catch (SecurityException e) {
             if (JoH.ratelimit("sound volume error", 12000)) {
@@ -695,7 +696,7 @@ public class AlertPlayer {
 
             if (notSilencedDueToCall()) {
                 if (overrideSilent || isLoudPhone(context)) {
-                    playFile(context, alert.mp3_file, volumeFrac, forceSpeaker, overrideSilent, priority, tag);
+                    playFile(context, alert.mp3_file, volumeFrac, forceSpeaker, priority, tag);
                 } else if (pratelimit("silent-alert-log", 1200)) {
                     // Log why the notification is silent
                     UserError.Log.uel(TAG, "No " + tag + " in silent mode");
@@ -706,7 +707,7 @@ public class AlertPlayer {
         }
         if (profile != ALERT_PROFILE_SILENT && alert.vibrate) {
             if (notSilencedDueToCall()) {
-                if (alert.override_silent_mode || (manager != null && manager.getRingerMode() != AudioManager.RINGER_MODE_SILENT)) {
+                if (alert.override_silent_mode || (manager() != null && manager().getRingerMode() != AudioManager.RINGER_MODE_SILENT)) {
                     JoH.vibrateInternal(Notifications.vibratePattern, priority, tag);
                 }
             } else {
@@ -828,7 +829,7 @@ public class AlertPlayer {
             }
 
             if (volumeFrac > 0) {
-                playFile(context, soundUri, volumeFrac, overrideSilent, overrideSilent, priority, type);
+                playFile(context, soundUri, volumeFrac, overrideSilent, priority, type);
                 ping("alarm");
             } else {
                 activeTag = "";
