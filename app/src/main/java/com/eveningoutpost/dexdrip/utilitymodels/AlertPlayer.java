@@ -184,7 +184,7 @@ public class AlertPlayer {
             return;
         }
 
-        stopAlert(ctx, true, false);
+        stopGlucoseLevelAlert(ctx, true, false);
 
         long nextAlertTime = newAlert.getNextAlertTime(ctx);
 
@@ -218,6 +218,28 @@ public class AlertPlayer {
         revertCurrentVolume(streamType); // Make sure activeTag is set to empty before this line.
         releaseAudioFocus();
         ping("alarm");
+    }
+
+    // Stop audio/volume/focus only if no alert or a glucose-level alert is active;
+    // always clean up BG alert data and notification.
+    public synchronized void stopGlucoseLevelAlert(Context ctx, boolean ClearData, boolean clearIfSnoozeFinished) {
+        if (activeTag == null || activeTag.isEmpty()
+                || "high_glucose_level".equals(activeTag)
+                || "low_glucose_level".equals(activeTag)) {
+            stopAlert(ctx, ClearData, clearIfSnoozeFinished);
+        } else {
+            Log.d(TAG, "stopGlucoseLevelAlert: preserving active non-glucose-level alert " + activeTag);
+            if (ClearData) {
+                ActiveBgAlert.ClearData();
+            }
+            if (clearIfSnoozeFinished) {
+                ActiveBgAlert.ClearIfSnoozeFinished();
+            }
+            notificationDismiss(ctx);
+            if (ClearData || clearIfSnoozeFinished) {
+                ping("alarm");
+            }
+        }
     }
 
     // only do something if an alert is active - only call from interactive
@@ -298,7 +320,7 @@ public class AlertPlayer {
     }
 
     // Check the state and alarm if needed
-    public void ClockTick(Context ctx, boolean trendingToAlertEnd, String bgValue)
+    public synchronized void ClockTick(Context ctx, boolean trendingToAlertEnd, String bgValue)
     {
         if (trendingToAlertEnd) {
             Log.d(TAG,"ClockTick: This alert is trending to it's end will not do anything");
@@ -310,8 +332,6 @@ public class AlertPlayer {
             return;
         }
         if(activeBgAlert.ready_to_alarm()) {
-            stopAlert(ctx, false, false, false); // also don't cancel notification
-
             final int minutesFromStartPlaying = activeBgAlert.getAndUpdateAlertingMinutes();
             final AlertType alert = AlertType.get_alert(activeBgAlert.alert_uuid);
             if (alert == null) {

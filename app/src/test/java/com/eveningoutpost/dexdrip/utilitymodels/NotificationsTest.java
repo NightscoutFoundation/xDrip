@@ -27,12 +27,12 @@ public class NotificationsTest extends RobolectricTestWithConfig {
     }
 
     @Test
-    public void stopGlucoseAlertIfSafe_preservesMissedReadingAlertTag() {
+    public void stopGlucoseLevelAlertIfSafe_preservesMissedReadingAlertTag() {
         // :: Setup
         AlertPlayer.activeTag = "bg_missed_alerts";
 
         // :: Act
-        Notifications.stopGlucoseAlertIfSafe(context, false, true);
+        Notifications.stopGlucoseLevelAlertIfSafe(context, false, true);
 
         // :: Verify
         assertWithMessage("Missed reading alert should not be stopped by background glucose alert checks")
@@ -41,12 +41,12 @@ public class NotificationsTest extends RobolectricTestWithConfig {
     }
 
     @Test
-    public void stopGlucoseAlertIfSafe_clearsHighGlucoseLevelAlertTag() {
+    public void stopGlucoseLevelAlertIfSafe_clearsHighGlucoseLevelAlertTag() {
         // :: Setup
         AlertPlayer.activeTag = "high_glucose_level";
 
         // :: Act
-        Notifications.stopGlucoseAlertIfSafe(context, false, true);
+        Notifications.stopGlucoseLevelAlertIfSafe(context, false, true);
 
         // :: Verify
         assertWithMessage("High glucose level alert should be cleared when no longer active")
@@ -55,12 +55,12 @@ public class NotificationsTest extends RobolectricTestWithConfig {
     }
 
     @Test
-    public void stopGlucoseAlertIfSafe_clearsLowGlucoseLevelAlertTag() {
+    public void stopGlucoseLevelAlertIfSafe_clearsLowGlucoseLevelAlertTag() {
         // :: Setup
         AlertPlayer.activeTag = "low_glucose_level";
 
         // :: Act
-        Notifications.stopGlucoseAlertIfSafe(context, false, true);
+        Notifications.stopGlucoseLevelAlertIfSafe(context, false, true);
 
         // :: Verify
         assertWithMessage("Low glucose level alert should be cleared when no longer active")
@@ -69,12 +69,12 @@ public class NotificationsTest extends RobolectricTestWithConfig {
     }
 
     @Test
-    public void stopGlucoseAlertIfSafe_whenNoActiveAlert_remainsEmpty() {
+    public void stopGlucoseLevelAlertIfSafe_whenNoActiveAlert_remainsEmpty() {
         // :: Setup
         AlertPlayer.activeTag = "";
 
         // :: Act
-        Notifications.stopGlucoseAlertIfSafe(context, false, true);
+        Notifications.stopGlucoseLevelAlertIfSafe(context, false, true);
 
         // :: Verify
         assertWithMessage("activeTag should remain empty when no alert is active")
