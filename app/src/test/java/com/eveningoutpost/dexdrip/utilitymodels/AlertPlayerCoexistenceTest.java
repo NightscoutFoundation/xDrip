@@ -62,7 +62,6 @@ public class AlertPlayerCoexistenceTest extends RobolectricTestWithConfig {
     @Test
     public void stopGlucoseLevelAlertPreservesMissedAlertSoundAndDismissesStaleBgNotification() {
         final Context ctx = xdrip.getAppContext();
-        Pref.setString("bg_alert_profile", "High");
 
         final AlertType highAlert = new AlertType();
         highAlert.name = "High Test";
@@ -117,7 +116,6 @@ public class AlertPlayerCoexistenceTest extends RobolectricTestWithConfig {
     @Test
     public void stopGlucoseLevelAlertStopsActiveGlucoseLevelAlert() {
         final Context ctx = xdrip.getAppContext();
-        Pref.setString("bg_alert_profile", "High");
 
         final AlertType lowAlert = new AlertType();
         lowAlert.name = "Low Test";
@@ -150,7 +148,6 @@ public class AlertPlayerCoexistenceTest extends RobolectricTestWithConfig {
     @Test
     public void clockTickDoesNotCutOffHigherPriorityMissedReadingAlert() {
         final Context ctx = xdrip.getAppContext();
-        Pref.setString("bg_alert_profile", "High");
 
         final AlertType lowAlert = new AlertType();
         lowAlert.name = "Low Test";
@@ -192,7 +189,6 @@ public class AlertPlayerCoexistenceTest extends RobolectricTestWithConfig {
     @Test
     public void startAlertDoesNotCutOffHigherPriorityMissedReadingAlert() {
         final Context ctx = xdrip.getAppContext();
-        Pref.setString("bg_alert_profile", "High");
 
         // Start Missed Reading alert (P95)
         AlertPlayer.getPlayer().triggerSoundAndVibration(
