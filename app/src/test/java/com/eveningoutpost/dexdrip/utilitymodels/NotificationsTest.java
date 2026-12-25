@@ -32,7 +32,7 @@ public class NotificationsTest extends RobolectricTestWithConfig {
         AlertPlayer.activeTag = "bg_missed_alerts";
 
         // :: Act
-        Notifications.stopGlucoseAlertIfSafe(context, false, true);
+        Notifications.stopGlucoseLevelAlertIfSafe(context, false, true);
 
         // :: Verify
         assertWithMessage("Missed reading alert should not be stopped by background glucose alert checks")
@@ -46,7 +46,7 @@ public class NotificationsTest extends RobolectricTestWithConfig {
         AlertPlayer.activeTag = "high_glucose_level";
 
         // :: Act
-        Notifications.stopGlucoseAlertIfSafe(context, false, true);
+        Notifications.stopGlucoseLevelAlertIfSafe(context, false, true);
 
         // :: Verify
         assertWithMessage("High glucose level alert should be cleared when no longer active")
@@ -60,7 +60,7 @@ public class NotificationsTest extends RobolectricTestWithConfig {
         AlertPlayer.activeTag = "low_glucose_level";
 
         // :: Act
-        Notifications.stopGlucoseAlertIfSafe(context, false, true);
+        Notifications.stopGlucoseLevelAlertIfSafe(context, false, true);
 
         // :: Verify
         assertWithMessage("Low glucose level alert should be cleared when no longer active")
@@ -74,7 +74,7 @@ public class NotificationsTest extends RobolectricTestWithConfig {
         AlertPlayer.activeTag = "";
 
         // :: Act
-        Notifications.stopGlucoseAlertIfSafe(context, false, true);
+        Notifications.stopGlucoseLevelAlertIfSafe(context, false, true);
 
         // :: Verify
         assertWithMessage("activeTag should remain empty when no alert is active")
