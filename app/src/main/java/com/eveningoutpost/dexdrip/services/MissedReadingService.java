@@ -143,6 +143,9 @@ public class MissedReadingService extends IntentService {
                 Notifications.bgMissedAlert(xdrip.getAppContext());
                 checkBackAfterSnoozeTime(xdrip.getAppContext(), now);
             } else {
+                if (BgReading.last_within_millis(bg_missed_minutes * MINUTE_IN_MS)) {
+                    Notifications.clearBgMissedAlert(xdrip.getAppContext());
+                }
 
                 long disabletime = Pref.getLong("alerts_disabled_until", 0) - now;
 
