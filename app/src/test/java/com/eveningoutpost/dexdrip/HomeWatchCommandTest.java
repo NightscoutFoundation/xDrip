@@ -46,8 +46,8 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
 
     private static final double READING_MGDL = 123;
 
-    // Home starts two status threads in onCreate that loop until onPause. Every Home a test opens is paused and
-    // destroyed in tearDown, so each thread ends after at most one more pass instead of running for the whole suite.
+    // Home starts two status threads in onCreate that loop until onPause. Every Home a test opens is closed in
+    // tearDown, which also ends its threads, so they don't keep running into later tests.
     private final List<ActivityController<Home>> launched = new ArrayList<>();
 
     // ===== Setup =====================================================================================================
@@ -66,9 +66,7 @@ public class HomeWatchCommandTest extends RobolectricTestWithConfig {
 
     @After
     public void tearDown() {
-        for (ActivityController<Home> controller : launched) {
-            controller.pause().stop().destroy();
-        }
+        HomeScreens.close(launched);
         launched.clear();
         new Delete().from(Treatments.class).execute();
         PersistentStore.removeItem("watch-last-received-text");

@@ -22,6 +22,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.robolectric.Robolectric;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
 import org.robolectric.shadows.ShadowDialog;
 
 import java.util.ArrayList;
@@ -44,6 +45,8 @@ public class HomeLi3Test extends RobolectricTestWithConfig {
     private static final double READING_MGDL = 123;
     private static final String METER_MGDL = "105";
 
+    private final List<ActivityController<Home>> opened = new ArrayList<>();
+
     // ===== Setup =====================================================================================================
 
     @Before
@@ -57,6 +60,7 @@ public class HomeLi3Test extends RobolectricTestWithConfig {
 
     @After
     public void tearDown() {
+        HomeScreens.close(opened);
         new Delete().from(BloodTest.class).execute();
         BgReading.deleteALL();
         Sensor.deleteAll();
@@ -77,7 +81,7 @@ public class HomeLi3Test extends RobolectricTestWithConfig {
         runningWithRecentReading(DexCollectionType.Li3);
 
         // :: Act
-        Home home = Robolectric.buildActivity(Home.class).setup().get();
+        Home home = open(new Intent(RuntimeEnvironment.application, Home.class));
 
         // :: Verify
         assertThat(currentValue(home)).startsWith("123");
@@ -90,7 +94,7 @@ public class HomeLi3Test extends RobolectricTestWithConfig {
         runningWithRecentReading(DexCollectionType.GluPro);
 
         // :: Act
-        Home home = Robolectric.buildActivity(Home.class).setup().get();
+        Home home = open(new Intent(RuntimeEnvironment.application, Home.class));
 
         // :: Verify
         assertThat(currentValue(home)).startsWith("123");
@@ -105,7 +109,7 @@ public class HomeLi3Test extends RobolectricTestWithConfig {
         runningWithRecentReading(DexCollectionType.Li3);
 
         // :: Act
-        Robolectric.buildActivity(Home.class, meterIntent()).setup();
+        open(meterIntent());
 
         // :: Verify
         assertThat(shownDialogTitles()).doesNotContain(meterPromptTitle());
@@ -118,7 +122,7 @@ public class HomeLi3Test extends RobolectricTestWithConfig {
         runningWithRecentReading(DexCollectionType.GluPro);
 
         // :: Act
-        Robolectric.buildActivity(Home.class, meterIntent()).setup();
+        open(meterIntent());
 
         // :: Verify
         assertThat(shownDialogTitles()).contains(meterPromptTitle());
@@ -165,6 +169,12 @@ public class HomeLi3Test extends RobolectricTestWithConfig {
         BgReading.bgReadingInsertFromGluPro(READING_MGDL, JoH.tsl() - Constants.MINUTE_IN_MS, "test");
     }
 
+    private Home open(Intent intent) {
+        ActivityController<Home> home = Robolectric.buildActivity(Home.class, intent);
+        opened.add(home);
+        return home.setup().get();
+    }
+
     private static Intent meterIntent() {
         return new Intent(RuntimeEnvironment.application, Home.class)
                 .putExtra(Home.BLUETOOTH_METER_CALIBRATION, METER_MGDL)
@@ -176,11 +186,11 @@ public class HomeLi3Test extends RobolectricTestWithConfig {
     }
 
     /** Enters "blood 105" the way a spoken or typed treatment arrives, then taps approve. */
-    private static void enterBloodTest() {
+    private void enterBloodTest() {
         Intent intent = new Intent(RuntimeEnvironment.application, Home.class)
                 .putExtra(WatchUpdaterService.WEARABLE_VOICE_PAYLOAD, "blood " + METER_MGDL);
         Home.markInternal(intent);
-        Home home = Robolectric.buildActivity(Home.class, intent).setup().get();
+        Home home = open(intent);
         home.findViewById(R.id.approveTreatment).performClick();
     }
 
