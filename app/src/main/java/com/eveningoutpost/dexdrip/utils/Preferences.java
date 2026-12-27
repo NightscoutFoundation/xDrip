@@ -97,7 +97,6 @@ import com.eveningoutpost.dexdrip.profileeditor.ProfileEditor;
 import com.eveningoutpost.dexdrip.receiver.InfoContentProvider;
 import com.eveningoutpost.dexdrip.services.ActivityRecognizedService;
 import com.eveningoutpost.dexdrip.services.BluetoothGlucoseMeter;
-import com.eveningoutpost.dexdrip.services.DexCollectionService;
 import com.eveningoutpost.dexdrip.services.G5BaseService;
 import com.eveningoutpost.dexdrip.services.PlusSyncService;
 import com.eveningoutpost.dexdrip.services.UiBasedCollector;
@@ -1396,7 +1395,6 @@ public class Preferences extends BasePreferenceActivity implements SearchPrefere
             final Preference interpretRaw = findPreference("interpret_raw");
             final Preference bfappid = findPreference("bugfender_appid");
             final Preference nfcSettings = findPreference("xdrip_plus_nfc_settings");
-            final Preference bluereadersettings = findPreference("xdrip_blueReader_advanced_settings");
             final Preference libre2settings = findPreference("xdrip_libre2_advanced_settings");
             //DexCollectionType collectionType = DexCollectionType.getType(findPreference("dex_collection_method").)
 
@@ -2097,22 +2095,6 @@ public class Preferences extends BasePreferenceActivity implements SearchPrefere
                 update_nfc_expiry_preferences(null);
                 show_nfc_settings_for(collectionType);
             }
-
-            if (!DexCollectionService.getBestLimitterHardwareName().equals("BlueReader")) {
-                collectionCategory.removePreference(bluereadersettings);
-            } else {
-                findPreference("blueReader_turn_off_value").setTitle(getString(R.string.blueReader_turnoffvalue) + " (" + prefs.getInt("blueReader_turn_off_value", 5) + ")");
-
-                findPreference("blueReader_turn_off_value").setOnPreferenceChangeListener((preference, newValue) ->
-                        {
-                            prefs.edit().putInt("blueReader_turn_off_value", (Integer) newValue).commit();
-                            preference.setTitle(getString(R.string.blueReader_turnoffvalue) + " (" + newValue + ")");
-                            return true;
-                        }
-                );
-
-            }
-
 
             try {
 

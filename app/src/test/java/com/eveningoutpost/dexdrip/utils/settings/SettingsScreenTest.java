@@ -276,7 +276,6 @@ public class SettingsScreenTest extends RobolectricTestWithConfig {
     public void sliderValueBelowXmlMinIsKept() {
         // :: Setup
         final Map<String, Integer> belowMin = new HashMap<>();
-        belowMin.put("blueReader_turn_off_value", 0);
         belowMin.put("speech_speed", 0);
         belowMin.put("speech_pitch", 1);
         final SharedPreferences.Editor editor = store().edit();

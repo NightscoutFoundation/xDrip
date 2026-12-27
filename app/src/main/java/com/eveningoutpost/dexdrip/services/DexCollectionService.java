@@ -53,7 +53,6 @@ import com.eveningoutpost.dexdrip.models.Tomato;
 import com.eveningoutpost.dexdrip.models.TransmitterData;
 import com.eveningoutpost.dexdrip.models.UserError;
 import com.eveningoutpost.dexdrip.models.UserError.Log;
-import com.eveningoutpost.dexdrip.models.blueReader;
 import com.eveningoutpost.dexdrip.R;
 import com.eveningoutpost.dexdrip.utilitymodels.Blukon;
 import com.eveningoutpost.dexdrip.utilitymodels.BridgeResponse;
@@ -447,7 +446,7 @@ public class DexCollectionService extends Service implements BtCallBack {
 
             final BluetoothGattService gattService = mBluetoothGatt.getService(xDripDataService);
             if (gattService == null) {
-                if (!(static_use_blukon || blueReader.isblueReader() || Tomato.isTomato()||Bubble.isBubble()||Atom.isAtom() || LibreBluetooth.isLibreBluettoh())) {
+                if (!(static_use_blukon || isBlueReader() || Tomato.isTomato()||Bubble.isBubble()||Atom.isAtom() || LibreBluetooth.isLibreBluettoh())) {
                     Log.w(TAG, "onServicesDiscovered: xdrip service " + xDripDataService + " not found"); //TODO the selection of nrf is not active at the beginning,so this error will be trown one time unneeded, mey to be optimized.
                     // TODO this should be reworked to be an efficient selector
                     listAvailableServices(mBluetoothGatt);
@@ -540,10 +539,9 @@ public class DexCollectionService extends Service implements BtCallBack {
                         JoH.releaseWakeLock(wl);
                         return;
                     }
-                    if (blueReader.isblueReader()) {
-                        status("Enabled blueReader");
-                        Log.d(TAG, "blueReader initialized and Version requested");
-                        sendBtMessage(blueReader.initialize());
+                    if (isBlueReader()) {
+                        // blueReader support has been discontinued
+                        blueReaderDiscontinued();
                     } else if (Tomato.isTomato()) {
                         status("Enabled tomato");
                         Log.d(TAG, "Queueing Tomato initialization..");
@@ -944,7 +942,7 @@ public class DexCollectionService extends Service implements BtCallBack {
     }
 
     public static String getBestLimitterHardwareName() {
-        if (static_use_nrf && blueReader.isblueReader()) {
+        if (static_use_nrf && isBlueReader()) {
             return "BlueReader";
         } else if (static_use_nrf && Tomato.isTomato()) {
             return xdrip.getAppContext().getString(R.string.tomato);
@@ -968,6 +966,21 @@ public class DexCollectionService extends Service implements BtCallBack {
         if (JoH.ratelimit("bubble-discontinued", 600)) {
             UserError.Log.wtf(TAG, "Bubble Discontinued");
         }
+    }
+
+    /**
+     * blueReader bridges are no longer supported. The stored battery level is cleared, because it is not updated any more.
+     */
+    private static void blueReaderDiscontinued() {
+        Pref.setInt("bridge_battery", 0);
+        if (JoH.ratelimit("bluereader-discontinued", 600)) {
+            UserError.Log.wtf(TAG, "blueReader Discontinued");
+        }
+    }
+
+    private static boolean isBlueReader() {
+        final ActiveBluetoothDevice device = ActiveBluetoothDevice.first();
+        return device != null && "blueReader".equals(device.name);
     }
 
     // data for MegaStatus
@@ -1029,7 +1042,7 @@ public class DexCollectionService extends Service implements BtCallBack {
             l.add(new StatusItem("Hardware", xdrip.getAppContext().getString(R.string.blukon)));
         }
 
-        if (static_use_nrf && blueReader.isblueReader()) {
+        if (static_use_nrf && isBlueReader()) {
             l.add(new StatusItem("Hardware", "BlueReader"));
         }
 
@@ -1140,11 +1153,8 @@ public class DexCollectionService extends Service implements BtCallBack {
             }
         }
 
-        // blueReader
-        if (blueReader.isblueReader()) {
-            l.add(new StatusItem("blueReader Battery", Pref.getInt("bridge_battery", 0) + "%"));
-            l.add(new StatusItem("blueReader rest days", PersistentStore.getString("bridge_battery_days")));
-            l.add(new StatusItem("blueReader Firmware", PersistentStore.getString("blueReaderFirmware")));
+        if (isBlueReader()) {
+            l.add(new StatusItem("blueReader Discontinued", "This device is no longer supported, please raise a discussion item on github if this is a problem for you", StatusItem.Highlight.CRITICAL));
         }
 
         if (Tomato.isTomato()) {
@@ -1786,13 +1796,9 @@ public class DexCollectionService extends Service implements BtCallBack {
                 sendBtMessage(reply);
                 gotValidPacket();
             }
-        } else if (blueReader.isblueReader()) {
-            final byte[] reply = blueReader.decodeblueReaderPacket(buffer, len);
-            if (reply != null) {
-                Log.d(TAG, "Sending reply message from blueReader decoder");
-                sendBtMessage(reply);
-                gotValidPacket();
-            }
+        } else if (isBlueReader()) {
+            // blueReader support has been discontinued: drop the packet
+            blueReaderDiscontinued();
         } else if (Tomato.isTomato()) {
             final BridgeResponse reply = Tomato.decodeTomatoPacket(buffer, len);
             if (reply.shouldDelay()) {

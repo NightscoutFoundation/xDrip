@@ -862,7 +862,6 @@ public class AlertPlayer {
         if (t.contains("bg_fall_alert") || t.contains("bg_rise_alert")) return 75;
         // If the phone is in DND and override silent mode is not enabled for an item above this line, we create a trigger log.
         if (t.contains("sensor_expiry")) return 60;
-        if (t.contains("bluereader alarm")) return 50;
         if (t.contains("bg_unclear_readings_alert")) return 40;
         if (t.contains("reminder")) return 30;
         if (t.contains("ob1_session_restart")) return 20;
