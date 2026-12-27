@@ -966,7 +966,7 @@
     <string name="Speak_Alerts_Summary">Also give some spoken alert messages</string>
     <string name="days">days</string>
     <string name="bluereaderoff">blueReader will be turn off, as the battery is lower then </string>
-    <string name="bluereader_position">Check position of blueReader on the sensor, as it was not able to read!</string>
+    <string name="bluereader_position">check position of blueReader on the sensor, as it was not able to read!</string>
     <string name="bluereaderuglystate">The blueReader was found in an ugly state! It will be now turn off now, and you turn it back to on (short press of the button). After that the blueReader should work as expected!</string>
     <string name="offical_msg">The official app</string>
     <string name="aggressive_power_manager">Your device has an aggressive power management app. Normally accessed via system settings. Please make sure xDrip is excluded from background restrictions.</string>
