@@ -1,14 +1,25 @@
 package com.eveningoutpost.dexdrip.models;
 
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.text.format.DateFormat;
+
+import androidx.core.app.NotificationCompat;
+
 import com.eveningoutpost.dexdrip.Home;
 import java.nio.ByteBuffer;
 import java.util.Date;
 import com.eveningoutpost.dexdrip.services.DexCollectionService;
 import com.eveningoutpost.dexdrip.models.UserError.Log;
+import com.eveningoutpost.dexdrip.utilitymodels.Constants;
+import com.eveningoutpost.dexdrip.utilitymodels.NotificationChannels;
 import com.eveningoutpost.dexdrip.utilitymodels.Notifications;
 import com.eveningoutpost.dexdrip.utilitymodels.PersistentStore;
 import com.eveningoutpost.dexdrip.utilitymodels.Pref;
+import com.eveningoutpost.dexdrip.utilitymodels.XdripNotificationCompat;
 import com.eveningoutpost.dexdrip.xdrip;
 import com.eveningoutpost.dexdrip.R;
 import java.io.BufferedWriter;
@@ -28,6 +39,8 @@ import static com.eveningoutpost.dexdrip.utils.FileUtils.makeSureDirectoryExists
 public class blueReader {
     private static final String TAG = "blueReader";
     private static final String BatLog="/BatteryLog.csv";
+    private static final String SUPPORT_NOTICE_URL = "https://github.com/NightscoutFoundation/xDrip/discussions/new?category=general&title=I+still+use+a+blueReader";
+    private static final int SUPPORT_NOTICE_INTERVAL_SECONDS = 7 * 24 * 60 * 60;
     private static int counterHibernated = 0;
     private static Matcher tempVers;
 
@@ -128,6 +141,7 @@ public class blueReader {
         } else {
             counterHibernated = 0;
             processNewTransmitterData(TransmitterData.create(buffer, len, timestamp), timestamp);
+            showSupportNotice();
             // check for shutdown blueReader if Battery is too low
             if (Pref.getBooleanDefaultFalse("blueReader_turn_off")) {
                 if (Pref.getInt("blueReader_turn_off_value",5) > Pref.getInt("bridge_battery",100)) {
@@ -139,6 +153,29 @@ public class blueReader {
         }
 
         return null;
+    }
+
+    /**
+     * Asks whoever still uses a blueReader to tell us, before support for it is removed. Silent, and once a week.
+     */
+    private static void showSupportNotice() {
+        if (!JoH.pratelimit("bluereader-support-notice", SUPPORT_NOTICE_INTERVAL_SECONDS)) {
+            return;
+        }
+        final PendingIntent openGitHub = PendingIntent.getActivity(xdrip.getAppContext(),
+                Constants.BLUEREADER_SUPPORT_NOTIFICATION_ID,
+                new Intent(Intent.ACTION_VIEW, Uri.parse(SUPPORT_NOTICE_URL)),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        final String message = xdrip.gs(R.string.bluereader_support_will_be_removed);
+        final NotificationCompat.Builder notice = new NotificationCompat.Builder(xdrip.getAppContext(), NotificationChannels.GENERAL_CHANNEL)
+                .setSmallIcon(R.drawable.ic_action_communication_invert_colors_on)
+                .setContentTitle(xdrip.gs(R.string.still_using_a_bluereader))
+                .setContentText(message)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(message))
+                .setContentIntent(openGitHub)
+                .setAutoCancel(true);
+        final NotificationManager manager = (NotificationManager) xdrip.getAppContext().getSystemService(Context.NOTIFICATION_SERVICE);
+        manager.notify(Constants.BLUEREADER_SUPPORT_NOTIFICATION_ID, XdripNotificationCompat.build(notice));
     }
 
     private static synchronized void processNewTransmitterData(TransmitterData transmitterData, long timestamp) {

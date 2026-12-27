@@ -964,6 +964,14 @@
     <string name="Speech_pitch">Speech pitch</string>
     <string name="Speak_Alerts">Speak Alerts</string>
     <string name="Speak_Alerts_Summary">Also give some spoken alert messages</string>
+    <string name="advanced_bluereader_settings_summary">Advanced blueReader Settings</string>
+    <string name="advanced_bluereader_settings">blueReader Settings</string>
+    <string name="bluereader_restdays_onhome_sum">Shows the estimated rest Days for blueReader on home screen after the battery must be reload</string>
+    <string name="bluereader_restdays_onhome">Rest days on Home Screen</string>
+    <string name="bluereader_turnoff_sum">Switch the blueReader off, if the battery is less then selected value</string>
+    <string name="bluereader_turnoff">Safety switch off</string>
+    <string name="blueReader_turnoffvalue">Value in %</string>
+    <string name="blueReader_turnoffvalue_sum">where the blueReader will be turned off</string>
     <string name="days">days</string>
     <string name="bluereaderoff">blueReader will be turn off, as the battery is lower then </string>
     <string name="bluereader_position">check position of blueReader on the sensor, as it was not able to read!</string>
@@ -1096,6 +1104,10 @@
     <string name="title_Always_discover_services">Always discover services</string>
     <string name="summary_Only_suitable_for_phones_which_support_automatic_pairing">Only suitable for phones which support automatic pairing</string>
     <string name="title_Allow_blucon_unbonding">Allow BluCon unbonding</string>
+    <string name="summary_Suppress_the_ugly_state_message_if_Problem_appears">Suppress the ugly state message if Problem appears</string>
+    <string name="title_supress_ugly_state_message">suppress ugly state message</string>
+    <string name="summary_write_Battery_Information_for_additional_analytic">write the Battery-Information for additional analytic in a file. Please only use this, if you will be asked by a developer!</string>
+    <string name="title_Batterylog">Batterylog</string>
     <string name="summary_Choose_to_display_the_bridge_battery_level">Choose to display the bridge battery level</string>
     <string name="title_Glucose_Retention">Glucose Retention</string>
     <string name="summary_Erase_data_older_than_this_many_days">Erase data older than this many days. Setting 0 will keep all data, but xDrip should not be used as a repository — use Nightscout or Tidepool for long-term storage.</string>
@@ -2212,4 +2224,6 @@
     <string name="li3_smoothing_summary">Average recent readings to make them smoother</string>
     <string name="sensor_cannot_be_calibrated">This sensor cannot be calibrated.</string>
     <string name="notification_listener_permission_explanation">Permission is needed to receive data from other applications. xDrip does not do anything beyond this scope. Please enable xDrip on the next screen</string>
+    <string name="still_using_a_bluereader">Still using a blueReader?</string>
+    <string name="bluereader_support_will_be_removed">A later version of xDrip will not get readings from the blueReader. It still works for now. If you use one, please tap here and tell us on GitHub.</string>
 </resources>
