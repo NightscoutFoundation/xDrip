@@ -73,6 +73,7 @@ public class Constants {
     public static final int XDRIP_UPDATE_NOTIFICATION_ID = 2005;
     public static final int LI3_CREDENTIAL_NOTIFICATION_ID = 2006;
     public static final int LI3_LOCATION_NOTIFICATION_ID = 2007;
+    public static final int BLUEREADER_SUPPORT_NOTIFICATION_ID = 2008;
 
     // increments from this start number
     public static final int INCOMPATIBLE_BASE_ID = 5000;

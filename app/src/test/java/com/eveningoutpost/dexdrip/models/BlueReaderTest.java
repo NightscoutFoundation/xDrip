@@ -28,7 +28,7 @@ import static com.google.common.truth.Truth.assertWithMessage;
  * <p>
  * Got great input from @SandraK82 on how the BlueReader works.
  *
- * @author Asbjørn Aarrestad, asbjorn@aarrestad.com - 2018.04
+ * @author Asbjørn Aarrestad - 2018.04
  */
 public class BlueReaderTest extends RobolectricTestWithConfig {
 
@@ -67,7 +67,11 @@ public class BlueReaderTest extends RobolectricTestWithConfig {
 
     @Test
     public void tt() {
-        assertThat(xdrip.getAppContext().getString(R.string.battery)).isEqualTo("Battery");
+        // :: Act
+        String battery = xdrip.getAppContext().getString(R.string.battery);
+
+        // :: Verify
+        assertThat(battery).isEqualTo("Battery");
     }
 
     // ===== Command-tests =============================================================================
@@ -393,7 +397,7 @@ public class BlueReaderTest extends RobolectricTestWithConfig {
 
     @Test
     public void processNewTransmitterData_NormalBg_FullBattery() {
-        // Setup
+        // :: Setup
         String message = "150000 4300";
         Sensor mockSensor = createMockSensor();
 
@@ -402,10 +406,10 @@ public class BlueReaderTest extends RobolectricTestWithConfig {
         addMockBgReading(150, 5, mockSensor);
         Calibration.initialCalibration(150, 150, RuntimeEnvironment.application.getApplicationContext());
 
-        // Act
+        // :: Act
         byte[] bytes = blueReader.decodeblueReaderPacket(message.getBytes(), message.length());
 
-        // Verify
+        // :: Verify
         assertThat(bytes).isNull();
         assertThat(PersistentStore.getLong("blueReader_Full_Battery")).isEqualTo(4300);
         assertThat(PersistentStore.getString("bridge_battery_days")).isEqualTo("6.1");
@@ -426,7 +430,7 @@ public class BlueReaderTest extends RobolectricTestWithConfig {
 
     @Test
     public void processNewTransmitterData_NormalBg_SomeBattery() {
-        // Setup
+        // :: Setup
         String message = "150000 3900";
         Sensor mockSensor = createMockSensor();
         addMockBgReading(150, 15, mockSensor);
@@ -434,10 +438,10 @@ public class BlueReaderTest extends RobolectricTestWithConfig {
         addMockBgReading(150, 5, mockSensor);
         Calibration.initialCalibration(150, 150, RuntimeEnvironment.application.getApplicationContext());
 
-        // Act
+        // :: Act
         byte[] bytes = blueReader.decodeblueReaderPacket(message.getBytes(), message.length());
 
-        // Verify
+        // :: Verify
         assertThat(bytes).isNull();
         assertThat(PersistentStore.getLong("blueReader_Full_Battery")).isEqualTo(4100);
         assertThat(PersistentStore.getString("bridge_battery_days")).isEqualTo("5.5");
@@ -458,7 +462,7 @@ public class BlueReaderTest extends RobolectricTestWithConfig {
 
     @Test
     public void processNewTransmitterData_NormalBg_LowBattery() {
-        // Setup
+        // :: Setup
         Pref.setBoolean("blueReader_turn_off", false);
         String message = "150000 3300";
         Sensor mockSensor = createMockSensor();
@@ -467,10 +471,10 @@ public class BlueReaderTest extends RobolectricTestWithConfig {
         addMockBgReading(150, 5, mockSensor);
         Calibration.initialCalibration(150, 150, RuntimeEnvironment.application.getApplicationContext());
 
-        // Act
+        // :: Act
         byte[] bytes = blueReader.decodeblueReaderPacket(message.getBytes(), message.length());
 
-        // Verify
+        // :: Verify
         assertThat(bytes).isNull();
         assertThat(PersistentStore.getLong("blueReader_Full_Battery")).isEqualTo(4100);
         assertThat(PersistentStore.getString("bridge_battery_days")).isEqualTo("0.1");
@@ -491,7 +495,7 @@ public class BlueReaderTest extends RobolectricTestWithConfig {
 
     @Test
     public void processNewTransmitterData_NormalBg_LowBatteryShutdown() {
-        // Setup
+        // :: Setup
         Pref.setBoolean("blueReader_turn_off", true);
         String message = "150000 3300";
         Sensor mockSensor = createMockSensor();
@@ -500,10 +504,10 @@ public class BlueReaderTest extends RobolectricTestWithConfig {
         addMockBgReading(150, 5, mockSensor);
         Calibration.initialCalibration(150, 150, RuntimeEnvironment.application.getApplicationContext());
 
-        // Act
+        // :: Act
         byte[] reply = blueReader.decodeblueReaderPacket(message.getBytes(), message.length());
 
-        // Verify
+        // :: Verify
         assertThat(new String(reply)).isEqualTo("k");
 
     }
@@ -513,7 +517,7 @@ public class BlueReaderTest extends RobolectricTestWithConfig {
      */
     @Test
     public void processNewTransmitterData_NormalBg_BatteryLifeTest() {
-        // Setup
+        // :: Setup
         Sensor mockSensor = createMockSensor();
         addMockBgReading(150, 15, mockSensor);
         addMockBgReading(150, 10, mockSensor);
@@ -530,10 +534,10 @@ public class BlueReaderTest extends RobolectricTestWithConfig {
             // Creating different bgLevels to avoid reading being rejected in TramsmitterData.
             String message = (bgLevelBase + batteryLevel) + " " + batteryLevel;
 
-            // Act
+            // :: Act
             blueReader.decodeblueReaderPacket(message.getBytes(), message.length());
 
-            // Verify
+            // :: Verify
             assertWithMessage("batteryLevel: " + batteryLevel)
                     .that(PersistentStore.getLong("blueReader_Full_Battery"))
                     .isEqualTo(maxBatteryLevel);
