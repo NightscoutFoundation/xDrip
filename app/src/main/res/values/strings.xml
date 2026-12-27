@@ -965,6 +965,9 @@
     <string name="Speak_Alerts">Speak Alerts</string>
     <string name="Speak_Alerts_Summary">Also give some spoken alert messages</string>
     <string name="days">days</string>
+    <string name="bluereaderoff">blueReader will be turn off, as the battery is lower then </string>
+    <string name="bluereader_position">Check position of blueReader on the sensor, as it was not able to read!</string>
+    <string name="bluereaderuglystate">The blueReader was found in an ugly state! It will be now turn off now, and you turn it back to on (short press of the button). After that the blueReader should work as expected!</string>
     <string name="offical_msg">The official app</string>
     <string name="aggressive_power_manager">Your device has an aggressive power management app. Normally accessed via system settings. Please make sure xDrip is excluded from background restrictions.</string>
     <string name="use_conflict_msg">may try to access the transmitter device too and this can cause problems with both apps</string>
@@ -1665,7 +1668,7 @@
     <string name="classic_simple">Classic simple</string>
     <string name="libre">Libre</string>
     <string name="what_type_of_libre_bridge_device_do_you_use">What type of Libre bridge device do you use?</string>
-    <string name="bluetooth_bridge_device_blucon_limitter_bluereader_tomato_etc">Bluetooth Bridge device: BluCon, Bubble, LimiTTer, Tomato etc</string>
+    <string name="bluetooth_bridge_device_blucon_limitter_bluereader_tomato_etc">Bluetooth Bridge device: BluCon, Bubble, LimiTTer, blueReader, Tomato etc</string>
     <string name="libre_patched">Libre2 Patched</string>
     <string name="librealarm_app_using_sony_smartwatch">LibreAlarm App: using Sony smartwatch</string>
     <string name="__data_source_disabled">\n DATA SOURCE DISABLED</string>
