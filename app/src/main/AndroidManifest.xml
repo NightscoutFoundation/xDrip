@@ -899,7 +899,7 @@
         <service
             android:name=".wearintegration.Amazfitservice"
             android:enabled="true"
-            android:exported="true" />
+            android:exported="false" />
         <service
             android:name=".watch.lefun.LeFunService"
             android:foregroundServiceType="connectedDevice|location" />
