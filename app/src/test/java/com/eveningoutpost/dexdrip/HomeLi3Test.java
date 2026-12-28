@@ -179,6 +179,7 @@ public class HomeLi3Test extends RobolectricTestWithConfig {
     private static void enterBloodTest() {
         Intent intent = new Intent(RuntimeEnvironment.application, Home.class)
                 .putExtra(WatchUpdaterService.WEARABLE_VOICE_PAYLOAD, "blood " + METER_MGDL);
+        Home.markInternal(intent);
         Home home = Robolectric.buildActivity(Home.class, intent).setup().get();
         home.findViewById(R.id.approveTreatment).performClick();
     }

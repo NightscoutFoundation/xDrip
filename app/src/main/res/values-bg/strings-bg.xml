@@ -337,7 +337,7 @@
     <string name="low">ниско</string>
     <string name="space_units">" единици"</string>
     <string name="units">единици</string>
-    <string name="carbs">вълехидрати</string>
+    <string name="carbs">въглехидрати</string>
     <string name="when">кога (HHMM)</string>
     <string name="speak_your_treatment">Изговаряна на лечения пр.\nx.x единици инсл./ хх грама въглехидрати</string>
     <string name="speech_recognition_is_not_supported">Разпознава на реч не се потдържа</string>
@@ -361,6 +361,8 @@
     <string name="active_alert_snoozed_until">Съществува активно предупреждение с име „%1$s“. Предупреждението е отложено до %2$s (остават %3$s минути)</string>
     <string name="default_snooze">Отлагане по подразбиране</string>
     <string name="until_you_reenable">Докато не го вкл.</string>
+    <string name="not_recommended">Не се препоръчва</string>
+    <string name="confirm_indefinite_snooze_message">Тези аларми ще останат изключени, докато не ги включите ръчно отново.\n\nСигурни ли сте?</string>
     <string name="set">Приложи</string>
     <string name="disable_low_alerts">Изкл. ниска КЗ аларми</string>
     <string name="re_enable_low_alerts">Вкл. известиея за ниска КЗ</string>

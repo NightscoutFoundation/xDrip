@@ -186,6 +186,23 @@ public class Notifications extends IntentService {
      * Function for new notifications
      */
 
+    // Avoid calling AlertPlayer.stopAlert() when a non-glucose-level alert (e.g. missed reading) is actively playing.
+    static void stopGlucoseAlertIfSafe(Context context, boolean clearData, boolean clearIfSnoozeFinished) {
+        final String tag = AlertPlayer.activeTag;
+        if (tag == null || tag.isEmpty() || "high_glucose_level".equals(tag) || "low_glucose_level".equals(tag)) {
+            AlertPlayer.getPlayer().stopAlert(context, clearData, clearIfSnoozeFinished);
+        } else {
+            if (clearData) {
+                ActiveBgAlert.ClearData();
+            }
+            if (clearIfSnoozeFinished) {
+                ActiveBgAlert.ClearIfSnoozeFinished();
+            }
+            Log.d(TAG, "stopGlucoseAlertIfSafe: preserving active non-glucose-level alert " + tag);
+        }
+    }
+
+
     // TODO REFACTOR
     private void FileBasedNotifications(Context context) {
         ReadPerfs(context);
@@ -194,7 +211,7 @@ public class Notifications extends IntentService {
         final BgReading bgReading = BgReading.last();
         if (bgReading == null) {
             // Sensor is stopped, or there is not enough data
-            AlertPlayer.getPlayer().stopAlert(context, true, false);
+            stopGlucoseAlertIfSafe(context, true, false);
             return;
         }
 
@@ -226,7 +243,7 @@ public class Notifications extends IntentService {
             if (newAlert == null) {
                 Log.d(TAG, "FileBasedNotifications - No active notifcation exists, stopping all alerts");
                 // No alert should work, Stop all alerts, but keep the snoozing...
-                AlertPlayer.getPlayer().stopAlert(context, false, true);
+                stopGlucoseAlertIfSafe(context, false, true);
                 return;
             }
 
@@ -291,7 +308,7 @@ public class Notifications extends IntentService {
             boolean trendingToAlertEnd = trendingToAlertEnd(context, true, newAlert);
             AlertPlayer.getPlayer().startAlert(context, trendingToAlertEnd, newAlert, EditAlertActivity.unitsConvert2Disp(doMgdl, calculated_value));
         } else {
-            AlertPlayer.getPlayer().stopAlert(context, true, false);
+            stopGlucoseAlertIfSafe(context, true, false);
         }
     }
 
@@ -332,7 +349,7 @@ public class Notifications extends IntentService {
 
         //boolean watchAlert = (Home.get_forced_wear() && bg_notifications_watch);
         if (unclearReading) {
-            AlertPlayer.getPlayer().stopAlert(context, false, true);
+            stopGlucoseAlertIfSafe(context, false, true);
         } else {
             FileBasedNotifications(context);
             BgReading.checkForDropAllert(context);

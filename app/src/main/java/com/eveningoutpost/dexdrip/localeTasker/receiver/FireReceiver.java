@@ -154,10 +154,12 @@ public final class FireReceiver extends BroadcastReceiver {
 
                         case "VOLUME":
                             final String[] volumeArray = xdrip.getAppContext().getResources().getStringArray(R.array.BgAlertProfileValues);
-                            if (message_array.length > 1) {
-                                if (Arrays.asList(volumeArray).contains(message_array[1])) {
-                                    Pref.setString("bg_alert_profile", message_array[1]);
-                                    JoH.static_toast_long("Volume Profile changed by Tasker to: "+message_array[1]);
+                            // "vibrate only" has a space: take everything after VOLUME, not just the next word
+                            final String volumeProfile = message_array.length > 1 ? message.trim().split("\\s+", 2)[1] : null;
+                            if (volumeProfile != null) {
+                                if (Arrays.asList(volumeArray).contains(volumeProfile)) {
+                                    Pref.setString("bg_alert_profile", volumeProfile);
+                                    JoH.static_toast_long("Volume Profile changed by Tasker to: "+volumeProfile);
                                 } else {
                                     JoH.static_toast_long("Invalid volume parameter: one of: " + Arrays.asList(volumeArray).toString());
                                 }

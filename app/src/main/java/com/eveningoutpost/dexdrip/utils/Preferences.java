@@ -77,6 +77,7 @@ import com.eveningoutpost.dexdrip.cgm.sharefollow.ShareFollowService;
 import com.eveningoutpost.dexdrip.cgm.webfollow.Cpref;
 import com.eveningoutpost.dexdrip.cgm.carelinkfollow.auth.CareLinkAuthenticator;
 import com.eveningoutpost.dexdrip.cgm.carelinkfollow.auth.CareLinkCredentialStore;
+import com.eveningoutpost.dexdrip.cloud.jamcm.CloudTls;
 import com.eveningoutpost.dexdrip.cloud.jamcm.Pusher;
 import com.eveningoutpost.dexdrip.cloud.nightlite.NightLiteClient;
 import com.eveningoutpost.dexdrip.cloud.nightlite.NightLiteEntry;
@@ -629,7 +630,7 @@ public class Preferences extends BasePreferenceActivity implements SearchPrefere
     private final SharedPreferences.OnSharedPreferenceChangeListener uiPrefListener = UiBasedCollector.getListener(this);
 
     private final SharedPreferences.OnSharedPreferenceChangeListener xDripCloudListener = (sharedPreferences, key) -> {
-        if (key!= null && key.equals("use_xdrip_cloud_sync")) {
+        if (key != null && (key.equals("use_xdrip_cloud_sync") || key.equals(CloudTls.PREF_TLS))) {
             Pusher.requestReconnect();
             CollectionServiceStarter.restartCollectionServiceBackground();
         }
