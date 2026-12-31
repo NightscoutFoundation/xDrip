@@ -79,8 +79,8 @@ public class BgReading extends Model implements ShareUploadableBg {
     public final static double BESTOFFSET = (60000 * 0); // Assume readings are about x minutes off from actual!
 
     public static final int BG_READING_ERROR_VALUE = -1; // error marker
-    public static final int BG_READING_MINIMUM_VALUE = 30; // The smallest value we show on screen
-    public static final int BG_READING_MAXIMUM_VALUE = 400; // The largest value we show on screen
+    public static final int BG_READING_MINIMUM_VALUE = 29; // Values smaller than or equal to this are shown as LOW.
+    public static final int BG_READING_MAXIMUM_VALUE = 400; // Values greater than or equal to this are shown as HIGH.
 
     private static volatile long earliest_backfill = 0;
 

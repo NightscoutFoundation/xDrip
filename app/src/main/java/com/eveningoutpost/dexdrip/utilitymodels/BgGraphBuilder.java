@@ -2311,7 +2311,7 @@ public class BgGraphBuilder {
         final DecimalFormat df = new DecimalFormat("#");
         if (value >= BgReading.BG_READING_MAXIMUM_VALUE) {
             return "HIGH";
-        } else if (value >= BgReading.BG_READING_MINIMUM_VALUE) {
+        } else if (value > BgReading.BG_READING_MINIMUM_VALUE) {
             if (doMgdl) {
                 df.setMaximumFractionDigits(0);
                 return df.format(value);
