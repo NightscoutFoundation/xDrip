@@ -21,8 +21,7 @@ import okhttp3.mockwebserver.RecordedRequest;
 
 /**
  * Tests for {@link NightscoutFollow#work} entry-fetching strategy.
- * Verifies that date-based filtering is used when a prior reading exists,
- * and that count-only is used on first run (no local readings).
+ * Verifies that date-based filtering is used, with or without a prior reading.
  *
  * @author Asbjørn Aarrestad
  */
@@ -161,11 +160,12 @@ public class NightscoutFollowEntriesWorkTest extends RobolectricTestWithConfig {
         assertThat(actualCutoff).isAtLeast(expectedCutoffFloor);
     }
 
-    // ===== Count-only on first run (no prior readings) =======================================
+    // ===== First run (no prior readings) =====================================================
 
     @Test
-    public void work_usesCountOnly_whenNoLastReading() throws Exception {
+    public void work_backfills24Hours_whenNoLastReading() throws Exception {
         // :: Setup — DB is empty (no BgReadings)
+        final long expectedCutoffFloor = JoH.tsl() - Constants.DAY_IN_MS - 2000L;
         server.setDispatcher(new okhttp3.mockwebserver.Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
@@ -176,10 +176,14 @@ public class NightscoutFollowEntriesWorkTest extends RobolectricTestWithConfig {
         // :: Act
         NightscoutFollow.work(false);
 
-        // :: Verify — entries request has count but no date filter
+        // :: Verify
         String entriesPath = awaitRequestPathContaining("entries");
-        assertThat(entriesPath).contains("count=");
         String decoded = URLDecoder.decode(entriesPath, "UTF-8");
-        assertThat(decoded).doesNotContain("find[date][$gt]");
+        assertThat(decoded).contains("find[date][$gt]=");
+        assertThat(decoded).contains("count=2880");
+        String afterGt = decoded.substring(decoded.indexOf("find[date][$gt]=") + "find[date][$gt]=".length());
+        long actualCutoff = Long.parseLong(afterGt.split("&")[0]);
+        assertThat(actualCutoff).isAtLeast(expectedCutoffFloor);
+        assertThat(actualCutoff).isLessThan(JoH.tsl());
     }
 }
