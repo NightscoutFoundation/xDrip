@@ -35,6 +35,11 @@ public class AlertTypeTest extends RobolectricTestWithConfig {
         xdrip.setContextAlways(RuntimeEnvironment.application); // force re-bind to current Robolectric app
     }
 
+    @org.junit.After
+    public void tearDown() {
+        AlertType.remove_all();
+    }
+
     // --- get_highest_active_alert ---
 
     /** Characterization: returns null while alerts are snoozed via alerts_disabled_until. */
