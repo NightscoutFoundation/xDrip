@@ -21,8 +21,7 @@ import okhttp3.mockwebserver.RecordedRequest;
 
 /**
  * Tests for {@link NightscoutFollow#work} entry-fetching strategy.
- * Verifies that date-based filtering is used both when a prior reading exists and on first run
- * (no local readings), so a brand-new phone still backfills the last 24 hours.
+ * Verifies that date-based filtering is used, with or without a prior reading.
  *
  * @author Asbjørn Aarrestad
  */
@@ -161,11 +160,11 @@ public class NightscoutFollowEntriesWorkTest extends RobolectricTestWithConfig {
         assertThat(actualCutoff).isAtLeast(expectedCutoffFloor);
     }
 
-    // ===== First run (no prior readings) still backfills 24h =================================
+    // ===== First run (no prior readings) =====================================================
 
     @Test
     public void work_backfills24Hours_whenNoLastReading() throws Exception {
-        // :: Setup — DB is empty (no BgReadings), as on a brand-new phone
+        // :: Setup — DB is empty (no BgReadings)
         final long expectedCutoffFloor = JoH.tsl() - Constants.DAY_IN_MS - 2000L;
         server.setDispatcher(new okhttp3.mockwebserver.Dispatcher() {
             @Override
@@ -177,7 +176,7 @@ public class NightscoutFollowEntriesWorkTest extends RobolectricTestWithConfig {
         // :: Act
         NightscoutFollow.work(false);
 
-        // :: Verify — first run uses the date filter with a ~now-24h cutoff (not just count=10)
+        // :: Verify
         String entriesPath = awaitRequestPathContaining("entries");
         String decoded = URLDecoder.decode(entriesPath, "UTF-8");
         assertThat(decoded).contains("find[date][$gt]=");
