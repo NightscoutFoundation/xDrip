@@ -59,4 +59,22 @@ public class BgReadingTest extends RobolectricTestWithConfig {
         bg.calculated_value = 400.0;
         assertThat(bg.displayValue(null)).isEqualTo("HIGH");
     }
+
+    @Test
+    public void updateCalculatedValue_inRangePreCalibrated_clampsToDisplayMinMax() {
+        BgReading bg = new BgReading();
+
+        // In-range low pushed below minimum -> clamped to BG_READING_MINIMUM_VALUE (29)
+        bg.age_adjusted_raw_value = 32.0;
+        bg.calculated_value = 25.0;
+        BgReading.updateCalculatedValueToWithinMinMax(bg);
+        assertThat(bg.calculated_value).isEqualTo((double) BgReading.BG_READING_MINIMUM_VALUE);
+
+        // In-range high pushed above maximum -> clamped to BG_READING_MAXIMUM_VALUE (400)
+        bg.age_adjusted_raw_value = 395.0;
+        bg.calculated_value = 410.0;
+        BgReading.updateCalculatedValueToWithinMinMax(bg);
+        assertThat(bg.calculated_value).isEqualTo((double) BgReading.BG_READING_MAXIMUM_VALUE);
+    }
+
 }
