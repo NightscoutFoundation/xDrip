@@ -1221,7 +1221,7 @@ public class BgReading extends Model implements ShareUploadableBg {
 
         if (calculated_value == Double.NEGATIVE_INFINITY) {
             Log.d(TAG, "bgReadingInsertFromGluPro: converting negative infinity to LOW state");
-            calculated_value = BG_READING_MINIMUM_VALUE; // map to the smallest value we show on screen
+            calculated_value = BG_READING_MINIMUM_VALUE; // map to a value displayed as "LOW"
         }
 
         if (Double.isInfinite(calculated_value) || Double.isNaN(calculated_value)) {
