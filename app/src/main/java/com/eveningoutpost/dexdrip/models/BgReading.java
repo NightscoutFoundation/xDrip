@@ -648,12 +648,19 @@ public class BgReading extends Model implements ShareUploadableBg {
 
 
     static void updateCalculatedValueToWithinMinMax(BgReading bgReading) {
-        // TODO should this really be <10 other values also special??
-        if (bgReading.calculated_value < 10) {
+        if (bgReading.calculated_value <= 0) {
             bgReading.calculated_value = BG_READING_ERROR_VALUE;
             bgReading.hide_slope = true;
         } else {
-            bgReading.calculated_value = Math.min(BG_READING_MAXIMUM_VALUE, Math.max(BG_READING_MINIMUM_VALUE, bgReading.calculated_value));
+            // If the pre-calibrated value is outside the min-max display range,
+            // prevent calibration from pushing it further out of range.
+            double minBound = BG_READING_MINIMUM_VALUE;
+            double maxBound = BG_READING_MAXIMUM_VALUE;
+            if (bgReading.age_adjusted_raw_value > 0) {
+                minBound = Math.min(minBound, bgReading.age_adjusted_raw_value);
+                maxBound = Math.max(maxBound, bgReading.age_adjusted_raw_value);
+            }
+            bgReading.calculated_value = Math.min(maxBound, Math.max(minBound, bgReading.calculated_value));
         }
         Log.i(TAG, "NEW VALUE CALCULATED AT: " + bgReading.calculated_value);
     }

@@ -21,6 +21,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
+import com.eveningoutpost.dexdrip.utils.DexCollectionType;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.annotations.Expose;
@@ -161,7 +162,7 @@ public class AlertType extends Model {
             return null;
         }
 
-        if (bg <= 14) { // Special dexcom codes should not set off low alarms
+        if (bg <= 0 || (bg <= 14 && DexCollectionType.getDexCollectionType().equals(DexCollectionType.DexcomG5))) { // Special dexcom codes should not set off low alarms
             return null;
         }
 
