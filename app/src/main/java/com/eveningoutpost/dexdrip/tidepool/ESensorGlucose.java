@@ -25,7 +25,7 @@ public class ESensorGlucose extends BaseElement {
     }
 
     static boolean isBgReadingValid(final BgReading bgReading) {
-        if(bgReading.calculated_value > 0) {
+        if(bgReading.calculated_value > 0 && bgReading.calculated_value <= 1000) {
             return true;
         }
         UserError.Log.e(TAG, "Ignoring invalid bg " + bgReading.toS());

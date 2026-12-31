@@ -157,7 +157,7 @@ public class BgToSpeech implements NamedSliderProcessor {
         final DecimalFormat df = new DecimalFormat("#");
         if (value >= BgReading.BG_READING_MAXIMUM_VALUE) {
             text = xdrip.getAppContext().getString(R.string.high);
-        } else if (value >= BgReading.BG_READING_MINIMUM_VALUE) {
+        } else if (value > BgReading.BG_READING_MINIMUM_VALUE) {
             if (doMgdl) {
                 df.setMaximumFractionDigits(0);
                 text = df.format(value);
