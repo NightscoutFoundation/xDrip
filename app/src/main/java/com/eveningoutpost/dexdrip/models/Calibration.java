@@ -278,7 +278,10 @@ public class Calibration extends Model {
     @Column(name = "second_scale")
     public double second_scale;
 
+    // TODO Remove initial calibration code from xDrip as no device in the market requires it any longer.
+    //  After which, its tests in CalibrationTest can be removed as well.
     public static void initialCalibration(double bg1, double bg2, Context context) {
+        if (refuseCalibration()) return;
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(context);
         String unit = prefs.getString("units", "mgdl");
         if (unit.compareTo("mgdl") != 0) {
@@ -390,7 +393,7 @@ public class Calibration extends Model {
         calibrations.add(higherCalibration);
 
         for (Calibration calibration : calibrations) {
-            calibration.timestamp = new Date().getTime();
+            calibration.timestamp = JoH.tsl();
             calibration.sensor_uuid = sensor.uuid;
             calibration.slope_confidence = .5;
             calibration.distance_from_estimate = 0;
@@ -564,6 +567,8 @@ public class Calibration extends Model {
 
         bg = result; // unbox result
 
+        if (!note_only && refuseCalibration()) return null;
+
         if (!note_only) CalibrationRequest.clearAll();
         final Calibration calibration = new Calibration();
         Sensor sensor = Sensor.currentSensor();
@@ -657,6 +662,14 @@ public class Calibration extends Model {
             Log.d("CALIBRATION", "No sensor, cant save!");
         }
         return Calibration.last();
+    }
+
+    // no calibration for this data source (at least, not yet)
+    private static boolean refuseCalibration() {
+        if (!DexCollectionType.isNoCalibration()) return false;
+        Log.uel(TAG, "Calibration not used: " + DexCollectionType.getDexCollectionType() + " cannot be calibrated");
+        JoH.static_toast_long(xdrip.gs(R.string.sensor_cannot_be_calibrated));
+        return true;
     }
 
     public static List<Calibration> allForSensorInLastFiveDays() {
@@ -881,7 +894,11 @@ public class Calibration extends Model {
     private double calculateWeight() {
         double firstTimeStarted = Calibration.first().sensor_age_at_time_of_estimation;
         double lastTimeStarted = Calibration.last().sensor_age_at_time_of_estimation;
-        double time_percentage = Math.min(((sensor_age_at_time_of_estimation - firstTimeStarted) / (lastTimeStarted - firstTimeStarted)) / (.85), 1);
+        // When this, the first and the last calibration were made in the same millisecond, as the two from an
+        // initial calibration can be, the division below is 0/0. This calibration is then the latest: full weight.
+        boolean sameMillisecond = lastTimeStarted == firstTimeStarted && sensor_age_at_time_of_estimation == firstTimeStarted;
+        double time_percentage = sameMillisecond ? 1
+                : Math.min(((sensor_age_at_time_of_estimation - firstTimeStarted) / (lastTimeStarted - firstTimeStarted)) / (.85), 1);
         time_percentage = (time_percentage + .01);
         Log.i(TAG, "CALIBRATIONS TIME PERCENTAGE WEIGHT: " + time_percentage);
         return Math.max((((((slope_confidence + sensor_confidence) * (time_percentage))) / 2) * 100), 1);

@@ -63,6 +63,7 @@ import static com.eveningoutpost.dexdrip.models.JoH.tsl;
 public class GcmListenerSvc extends JamListenerSvc {
 
     private static final String TAG = "jamorham GCMlis";
+    static final String IGNORED_DELETE_ALL_RATELIMIT = "gcm-ignored-delete-all";
     private static final String EXTRA_WAKE_LOCK_ID = "android.support.content.wakelockid";
     public static long lastMessageReceived = 0;
     private static byte[] staticKey;
@@ -107,6 +108,15 @@ public class GcmListenerSvc extends JamListenerSvc {
         }
         if (unexpected || JoH.ratelimit("gcm-expected-error", 86400)) {
             Log.e(TAG, "onSendError called" + msgID, exception);
+        }
+    }
+
+    /** Whether the time in milliseconds is within a day of ours. A number too large to be a time is not. */
+    private static boolean isWithinADay(final String millis) {
+        try {
+            return Math.abs(tsl() - Long.parseLong(millis)) <= Constants.DAY_IN_MS;
+        } catch (NumberFormatException e) {
+            return false;
         }
     }
 
@@ -199,6 +209,20 @@ public class GcmListenerSvc extends JamListenerSvc {
                 if (payload == null) payload = "";
                 if (action == null) action = "null";
 
+                // Counted as traffic even when dropped below, so the sync status still shows that messages arrive.
+                lastMessageReceived = tsl();
+
+                // The server sends these itself, without the group key, so they skip the payload checks below.
+                if (action.matches("cease[0-9]")) {
+                    cease_all_activity = true;
+                    Log.wtf(TAG, "Server requested to cease all activity for reason: " + action);
+                    return;
+                }
+
+                // A sender encrypts every payload that is not empty, so a short one was never encrypted. It is
+                // dropped, as is a text payload that does not decrypt with our key. A payload that decrypts is
+                // not proof of who sent it. sensorupdate and the binary types keep their own handling. An
+                // empty payload is still accepted, because some actions are sent without one.
                 if (payload.length() > 16) {
                     if (GoogleDriveInterface.keyInitialized()) {
 
@@ -236,23 +260,22 @@ public class GcmListenerSvc extends JamListenerSvc {
                                     if (decrypted_payload.length() > 0) {
                                         payload = decrypted_payload;
                                     } else {
-                                        Log.e(TAG, "Couldn't decrypt payload!");
-                                        payload = "";
+                                        Log.e(TAG, "Couldn't decrypt payload! Dropping action: " + action);
                                         Home.toaststaticnext("Having problems decrypting incoming data - check keys");
+                                        return;
                                     }
                                 }
                         }
                     } else {
-                        Log.e(TAG, "Couldn't decrypt as key not initialized");
-                        payload = "";
+                        Log.e(TAG, "Couldn't decrypt as key not initialized. Dropping action: " + action);
+                        return;
                     }
-                } else {
-                    if (payload.length() > 0)
-                        UserError.Log.wtf(TAG, "Got short payload: " + payload + " on action: " + action);
+                } else if (payload.length() > 0) {
+                    UserError.Log.wtf(TAG, "Got unencrypted short payload, dropping action: " + action);
+                    return;
                 }
 
                 Log.i(TAG, "Got action: " + action + " with payload: " + payload);
-                lastMessageReceived = tsl();
 
 
                 // new treatment
@@ -262,8 +285,26 @@ public class GcmListenerSvc extends JamListenerSvc {
                         GcmActivity.pushTreatmentFromPayloadString(payload);
                 } else if (action.equals("dat")) {
                     Log.i(TAG, "Attempting GCM delete all treatments");
-                    if (Home.get_master_or_follower() && Home.follower_or_accept_follower())
-                        Treatments.delete_all();
+                    if (Home.get_master_or_follower() && Home.follower_or_accept_follower()) {
+                        // Senders now include their time, encrypted. One without it may be from an older xDrip,
+                        // or from someone without the key, so nothing is deleted. A time more than a day from
+                        // ours is not acted on either, so an old message cannot be used again later.
+                        if (payload.matches("\\d{1,19}")) {
+                            if (isWithinADay(payload)) {
+                                Treatments.delete_all();
+                            } else {
+                                UserError.Log.e(TAG, "Ignoring delete all treatments with a time more than a day from ours");
+                            }
+                        } else if (payload.isEmpty()) {
+                            UserError.Log.e(TAG, "Ignoring delete all treatments without a payload");
+                            if (JoH.ratelimit(IGNORED_DELETE_ALL_RATELIMIT, 3600)) {
+                                Home.toaststaticnext("A delete of all treatments was ignored. "
+                                        + "Update xDrip on all phones that sync.");
+                            }
+                        } else {
+                            UserError.Log.e(TAG, "Ignoring delete all treatments with a payload that is not a time");
+                        }
+                    }
                 } else if (action.equals("dt")) {
                     Log.i(TAG, "Attempting GCM delete specific treatment");
                     if (Home.get_master_or_follower() && Home.follower_or_accept_follower())
@@ -274,7 +315,8 @@ public class GcmListenerSvc extends JamListenerSvc {
                         if (payload.length() > 0) {
                             Calibration.clearCalibrationByUUID(payload);
                         } else {
-                            Calibration.clearLastCalibration();
+                            // Senders have named the calibration since 2017, so this did not come from one of them.
+                            UserError.Log.e(TAG, "Ignoring clear calibration without a calibration id");
                         }
                     }
                 } else if (action.equals("cal")) {
@@ -561,24 +603,7 @@ public class GcmListenerSvc extends JamListenerSvc {
                 } else if (action.equals("libreBlock") || action.equals("libreBlck")) {
                     HandleLibreBlock(payload);
                 } else {
-                    switch (action) {
-                        case "cease0":
-                        case "cease1":
-                        case "cease2":
-                        case "cease3":
-                        case "cease4":
-                        case "cease5":
-                        case "cease6":
-                        case "cease7":
-                        case "cease8":
-                        case "cease9":
-                            cease_all_activity = true;
-                            Log.wtf(TAG, "Server requested to cease all activity for reason: " + action);
-                            break;
-                        default:
-                            Log.e(TAG, "Received message action we don't know about: " + action);
-                            break;
-                    }
+                    Log.e(TAG, "Received message action we don't know about: " + action);
                 }
             } else {
                 // direct downstream message.

@@ -626,7 +626,8 @@ public class GcmActivity extends FauxActivity {
 
     public static void push_delete_all_treatments() {
         Log.i(TAG, "Sending push for delete all treatments");
-        sendMessage(myIdentity(), "dat", "");
+        // Receivers ignore a delete-all without a payload, so the time is sent, encrypted like any other payload.
+        sendMessage(myIdentity(), "dat", Long.toString(JoH.tsl()));
     }
 
     public static void push_delete_treatment(Treatments treatment) {

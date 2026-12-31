@@ -7,8 +7,10 @@ import androidx.preference.PreferenceManager;
 
 import com.eveningoutpost.dexdrip.RobolectricTestWithConfig;
 import com.eveningoutpost.dexdrip.SnoozeActivity;
+import com.eveningoutpost.dexdrip.localeTasker.TaskerPlugin;
 import com.eveningoutpost.dexdrip.localeTasker.bundle.PluginBundleManager;
 import com.eveningoutpost.dexdrip.models.JoH;
+import com.eveningoutpost.dexdrip.utilitymodels.Pref;
 import com.eveningoutpost.dexdrip.xdrip;
 
 import org.junit.Before;
@@ -93,7 +95,42 @@ public class FireReceiverTest extends RobolectricTestWithConfig {
         assertThat(storedDeadline(HIGH_SNOOZE_KEY)).isEqualTo(0);
     }
 
+    // ===== Hosts that keep Tasker's variable-replace key (e.g. MacroDroid) ========================
+
+    /** EditActivity adds the replace key; a host that passes it through must still be obeyed. */
+    @Test
+    public void snoozeLowWithVariableReplaceKeyIsAccepted() {
+        // :: Act
+        new FireReceiver().onReceive(xdrip.getAppContext(), taskerIntentWithReplaceKey("SNOOZE_LOW 30"));
+
+        // :: Verify
+        assertThat(storedDeadline(LOW_SNOOZE_KEY)).isGreaterThan(0);
+    }
+
+    // ===== VOLUME ================================================================================
+
+    /** "vibrate only" contains a space; the whole parameter must be matched, not the first word. */
+    @Test
+    public void volumeVibrateOnlySetsProfile() {
+        // :: Setup
+        Pref.setString("bg_alert_profile", "ascending");
+
+        // :: Act
+        new FireReceiver().onReceive(xdrip.getAppContext(), taskerIntent("VOLUME vibrate only"));
+
+        // :: Verify
+        assertThat(Pref.getString("bg_alert_profile", "")).isEqualTo("vibrate only");
+    }
+
     // ===== Helpers ===============================================================================
+
+    private Intent taskerIntentWithReplaceKey(String message) {
+        Intent intent = taskerIntent(message);
+        Bundle bundle = intent.getBundleExtra(com.twofortyfouram.locale.Intent.EXTRA_BUNDLE);
+        TaskerPlugin.Setting.setVariableReplaceKeys(bundle,
+                new String[]{PluginBundleManager.BUNDLE_EXTRA_STRING_MESSAGE});
+        return intent.putExtra(com.twofortyfouram.locale.Intent.EXTRA_BUNDLE, bundle);
+    }
 
     private Intent taskerIntent(String message) {
         Bundle bundle = new Bundle();
