@@ -77,4 +77,16 @@ public class BgReadingTest extends RobolectricTestWithConfig {
         assertThat(bg.calculated_value).isEqualTo((double) BgReading.BG_READING_MAXIMUM_VALUE);
     }
 
+    @Test
+    public void updateCalculatedValue_negativeResultWithPositivePreCalibrated_clampsToPreCalibrated() {
+        BgReading bg = new BgReading();
+        bg.age_adjusted_raw_value = 25.0;
+        bg.calculated_value = -5.0;
+
+        BgReading.updateCalculatedValueToWithinMinMax(bg);
+
+        assertThat(bg.calculated_value).isEqualTo(25.0);
+        assertThat(bg.hide_slope).isFalse();
+    }
+
 }

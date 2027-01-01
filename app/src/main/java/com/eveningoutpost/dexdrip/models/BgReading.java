@@ -648,7 +648,7 @@ public class BgReading extends Model implements ShareUploadableBg {
 
 
     static void updateCalculatedValueToWithinMinMax(BgReading bgReading) {
-        if (bgReading.calculated_value <= 0) {
+        if (bgReading.calculated_value <= 0 && bgReading.age_adjusted_raw_value <= 0) {
             bgReading.calculated_value = BG_READING_ERROR_VALUE;
             bgReading.hide_slope = true;
         } else {
