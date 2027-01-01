@@ -443,6 +443,5 @@
             android:inputType="textUri"
             android:key="wifi_recievers_addresses"
             android:title="@string/list_of_receivers" />
-
     </PreferenceCategory>
 </PreferenceScreen>
