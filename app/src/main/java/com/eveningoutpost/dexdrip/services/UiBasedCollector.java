@@ -9,9 +9,11 @@ import static com.eveningoutpost.dexdrip.xdrip.gs;
 
 import android.app.Activity;
 import android.app.Notification;
+import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.os.IBinder;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
@@ -24,8 +26,10 @@ import android.widget.TextView;
 
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
+import androidx.appcompat.app.AlertDialog;
 
 import com.eveningoutpost.dexdrip.BestGlucose;
+import com.eveningoutpost.dexdrip.Home;
 import com.eveningoutpost.dexdrip.R;
 import com.eveningoutpost.dexdrip.cgm.dex.BlueTails;
 import com.eveningoutpost.dexdrip.models.BgReading;
@@ -42,6 +46,7 @@ import com.eveningoutpost.dexdrip.xdrip;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -61,6 +66,12 @@ public class UiBasedCollector extends NotificationListenerService {
     private static final String COMPANION_APP_IOB_ENABLED_PREFERENCE_KEY = "fetch_iob_from_companion_app";
     private static final String ENABLED_NOTIFICATION_LISTENERS = "enabled_notification_listeners";
     private static final String ACTION_NOTIFICATION_LISTENER_SETTINGS = "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS";
+
+    private static final String UI_BASED_CHOSEN_BG_PACKAGE = "UI_BASED_CHOSEN_BG_PACKAGE";
+    private static final String UI_BASED_CHOSEN_IOB_PACKAGE = "UI_BASED_CHOSEN_IOB_PACKAGE";
+    private static final String UI_BASED_PENDING_BG_PACKAGES = "UI_BASED_PENDING_BG_PACKAGES";
+    private static final String UI_BASED_PENDING_IOB_PACKAGES = "UI_BASED_PENDING_IOB_PACKAGES";
+    private static final int COLLISION_NOTIFICATION_ID = 487901;
 
     private static final HashSet<String> coOptedPackages = new HashSet<>();
     private static final HashSet<String> coOptedPackagesAll = new HashSet<>();
@@ -172,12 +183,11 @@ public class UiBasedCollector extends NotificationListenerService {
     @Override
     public void onNotificationPosted(final StatusBarNotification sbn) {
         val fromPackage = sbn.getPackageName();
-        if (isPackageExcluded(fromPackage)) {
-            UserError.Log.d(TAG, "Excluded package: " + fromPackage);
-            return;
-        }
         if (coOptedPackages.contains(fromPackage)) {
             if (getDexCollectionType() == UiBased) {
+                if (!isPackageAllowed(fromPackage, false)) {
+                    return;
+                }
                 UserError.Log.d(TAG, "Notification from: " + fromPackage);
                 if (sbn.isOngoing() || coOptedPackagesAll.contains(fromPackage)) {
                     lastPackage = fromPackage;
@@ -192,16 +202,11 @@ public class UiBasedCollector extends NotificationListenerService {
         }
 
         if (companionAppIoBPackages.contains(fromPackage)) {
+            if (!isPackageAllowed(fromPackage, true)) {
+                return;
+            }
             processCompanionAppIoBNotification(sbn.getNotification());
         }
-    }
-
-    static boolean isPackageExcluded(final String packageName) {
-        if (packageName == null || !Pref.getBooleanDefaultFalse("enable_uibased_exclusion")) {
-            return false;
-        }
-        val parts = packageName.split("\\.");
-        return parts.length > 1 && Pref.getBooleanDefaultFalse("uibased_exclude_" + parts[1]);
     }
 
     private void processCompanionAppIoBNotification(final Notification notification) {
@@ -579,4 +584,162 @@ public class UiBasedCollector extends NotificationListenerService {
         }
         return false;
     }
+
+    private static java.lang.ref.WeakReference<Activity> foregroundActivityRef = new java.lang.ref.WeakReference<>(null);
+
+    public static void setForegroundActivity(@Nullable final Activity activity) {
+        foregroundActivityRef = new java.lang.ref.WeakReference<>(activity);
+    }
+
+    static boolean isPackageAllowed(final String fromPackage, final boolean forIoB) {
+        val chosenKey = forIoB ? UI_BASED_CHOSEN_IOB_PACKAGE : UI_BASED_CHOSEN_BG_PACKAGE;
+        val chosen = PersistentStore.getString(chosenKey);
+        if (!chosen.isEmpty()) {
+            return fromPackage.equals(chosen);
+        }
+
+        val candidates = getCandidatePackages(forIoB, fromPackage);
+        val pendingKey = forIoB ? UI_BASED_PENDING_IOB_PACKAGES : UI_BASED_PENDING_BG_PACKAGES;
+        if (candidates.size() <= 1) {
+            PersistentStore.setString(pendingKey, "");
+            return true;
+        }
+
+        PersistentStore.setString(pendingKey, TextUtils.join(",", candidates));
+
+        val fgActivity = foregroundActivityRef.get();
+        if (fgActivity != null && !fgActivity.isFinishing()) {
+            JoH.runOnUiThread(() -> showCollisionDialogIfNeeded(fgActivity, null));
+        }
+
+        if (JoH.pratelimit("uibased-collision-notify-" + forIoB, 300)) {
+            val intent = new Intent(xdrip.getAppContext(), Home.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            JoH.showNotification(
+                    gs(R.string.companion_app_collision_title),
+                    gs(R.string.companion_app_collision_message),
+                    PendingIntent.getActivity(xdrip.getAppContext(), COLLISION_NOTIFICATION_ID, intent,
+                            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE),
+                    COLLISION_NOTIFICATION_ID,
+                    true, true, false);
+        }
+        return false;
+    }
+
+    public static List<String> getCandidatePackages(final boolean forIoB, @Nullable final String extraPackage) {
+        val sourceSet = forIoB ? companionAppIoBPackages : coOptedPackages;
+        val pm = xdrip.getAppContext().getPackageManager();
+        val found = new LinkedHashSet<String>();
+        if (extraPackage != null && sourceSet.contains(extraPackage)) {
+            found.add(extraPackage);
+        }
+        for (val pkg : sourceSet) {
+            try {
+                pm.getApplicationInfo(pkg, 0);
+                found.add(pkg);
+            } catch (PackageManager.NameNotFoundException ignored) {
+            }
+        }
+        return new ArrayList<>(found);
+    }
+
+    public static boolean isCompanionIoBEnabled() {
+        return Pref.getBooleanDefaultFalse(COMPANION_APP_IOB_ENABLED_PREFERENCE_KEY);
+    }
+
+    public static boolean shouldShowBgResetButton() {
+        return !PersistentStore.getString(UI_BASED_CHOSEN_BG_PACKAGE).isEmpty()
+                || (getDexCollectionType() == UiBased && getCandidatePackages(false, null).size() > 1);
+    }
+
+    public static boolean shouldShowIoBResetButton() {
+        return !PersistentStore.getString(UI_BASED_CHOSEN_IOB_PACKAGE).isEmpty()
+                || (isCompanionIoBEnabled() && getCandidatePackages(true, null).size() > 1);
+    }
+
+    public static String getActiveOrChosenBgPackage() {
+        return getActiveOrChosenPackage(false);
+    }
+
+    public static String getActiveOrChosenIoBPackage() {
+        return getActiveOrChosenPackage(true);
+    }
+
+    private static String getActiveOrChosenPackage(final boolean forIoB) {
+        val chosen = PersistentStore.getString(forIoB ? UI_BASED_CHOSEN_IOB_PACKAGE : UI_BASED_CHOSEN_BG_PACKAGE);
+        if (!chosen.isEmpty()) {
+            return chosen;
+        }
+        val candidates = getCandidatePackages(forIoB, null);
+        return candidates.size() == 1 ? candidates.get(0) : "";
+    }
+
+    public static void clearChosenPackage(final boolean forIoB) {
+        val chosenKey = forIoB ? UI_BASED_CHOSEN_IOB_PACKAGE : UI_BASED_CHOSEN_BG_PACKAGE;
+        val pendingKey = forIoB ? UI_BASED_PENDING_IOB_PACKAGES : UI_BASED_PENDING_BG_PACKAGES;
+        PersistentStore.setString(chosenKey, "");
+        PersistentStore.setString(pendingKey, "");
+
+        val enabled = forIoB ? isCompanionIoBEnabled() : (getDexCollectionType() == UiBased);
+        if (enabled) {
+            val candidates = getCandidatePackages(forIoB, null);
+            if (candidates.size() > 1) {
+                PersistentStore.setString(pendingKey, TextUtils.join(",", candidates));
+            }
+        }
+        if (PersistentStore.getString(UI_BASED_PENDING_BG_PACKAGES).isEmpty()
+                && PersistentStore.getString(UI_BASED_PENDING_IOB_PACKAGES).isEmpty()) {
+            JoH.cancelNotification(COLLISION_NOTIFICATION_ID);
+        }
+    }
+
+    private static AlertDialog activeCollisionDialog = null;
+
+    public static void showCollisionDialogIfNeeded(final Activity activity, @Nullable final Runnable onChosenCallback) {
+        if (activity == null || activity.isFinishing()) return;
+        if (activeCollisionDialog != null && activeCollisionDialog.isShowing()) return;
+
+        final boolean forIoB;
+        if (!PersistentStore.getString(UI_BASED_PENDING_BG_PACKAGES).isEmpty()
+                && PersistentStore.getString(UI_BASED_CHOSEN_BG_PACKAGE).isEmpty()) {
+            forIoB = false;
+        } else if (!PersistentStore.getString(UI_BASED_PENDING_IOB_PACKAGES).isEmpty()
+                && PersistentStore.getString(UI_BASED_CHOSEN_IOB_PACKAGE).isEmpty()) {
+            forIoB = true;
+        } else {
+            return;
+        }
+
+        // Re-check live installed packages in case one was uninstalled before opening the dialog
+        val liveCandidates = getCandidatePackages(forIoB, null);
+        val pendingKey = forIoB ? UI_BASED_PENDING_IOB_PACKAGES : UI_BASED_PENDING_BG_PACKAGES;
+        if (liveCandidates.size() <= 1) {
+            PersistentStore.setString(pendingKey, "");
+            JoH.cancelNotification(COLLISION_NOTIFICATION_ID);
+            if (onChosenCallback != null) {
+                onChosenCallback.run();
+            }
+            return;
+        }
+
+        val packages = liveCandidates.toArray(new String[0]);
+        final int[] selectedIndex = {0};
+        activeCollisionDialog = new AlertDialog.Builder(activity)
+                .setTitle(forIoB ? R.string.companion_app_choose_iob_title : R.string.companion_app_choose_bg_title)
+                .setSingleChoiceItems(packages, 0, (dialog, which) -> selectedIndex[0] = which)
+                .setCancelable(true)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.ok, (dialog, which) -> {
+                    val chosen = packages[selectedIndex[0]];
+                    PersistentStore.setString(forIoB ? UI_BASED_CHOSEN_IOB_PACKAGE : UI_BASED_CHOSEN_BG_PACKAGE, chosen);
+                    PersistentStore.setString(pendingKey, "");
+                    JoH.cancelNotification(COLLISION_NOTIFICATION_ID);
+                    if (onChosenCallback != null) {
+                        onChosenCallback.run();
+                    }
+                })
+                .setOnDismissListener(dialog -> activeCollisionDialog = null)
+                .show();
+    }
+
 }

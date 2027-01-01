@@ -47,6 +47,7 @@ import com.eveningoutpost.dexdrip.models.UserError.Log;
 import com.eveningoutpost.dexdrip.services.DexCollectionService;
 import com.eveningoutpost.dexdrip.services.G5CollectionService;
 import com.eveningoutpost.dexdrip.services.TransmitterRereadHelper;
+import com.eveningoutpost.dexdrip.services.UiBasedCollector;
 import com.eveningoutpost.dexdrip.utilitymodels.CollectionServiceStarter;
 import com.eveningoutpost.dexdrip.utilitymodels.SensorStatus;
 import com.eveningoutpost.dexdrip.databinding.ActivitySystemStatusBinding;
@@ -89,6 +90,17 @@ public class SystemStatusFragment extends Fragment {
     private static final String TAG = "SystemStatus";
     private BroadcastReceiver serviceDataReceiver;
     private TextView db_size_view;
+
+    private LinearLayout layoutCompanionSection;
+    private LinearLayout layoutCompanionPackage;
+    private TextView companionActivePackage;
+    private LinearLayout layoutClearCompanionPackage;
+    private Button clearCompanionPackageButton;
+    private LinearLayout layoutCompanionIoBPackage;
+    private TextView companionActiveIoBPackage;
+    private LinearLayout layoutClearCompanionIoBPackage;
+    private Button clearCompanionIoBPackageButton;
+
 
     //@Inject
     MicroStatus microStatus;
@@ -168,6 +180,8 @@ public class SystemStatusFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        UiBasedCollector.setForegroundActivity(getActivity());
+        UiBasedCollector.showCollisionDialogIfNeeded(getActivity(), this::set_current_values);
         final IntentFilter intentFilter = new IntentFilter();
         intentFilter.addAction(WatchUpdaterService.ACTION_BLUETOOTH_COLLECTION_SERVICE_UPDATE);
         LocalBroadcastManager.getInstance(safeGetContext()).registerReceiver(serviceDataReceiver, intentFilter);
@@ -196,6 +210,16 @@ public class SystemStatusFragment extends Fragment {
         reread_transmitter = (Button) v.findViewById(R.id.reread_transmitter);
         refresh = (ImageButton) v.findViewById(R.id.refresh_current_values);
         futureDataDeleteButton = (Button) v.findViewById(R.id.delete_future_data);
+        layoutCompanionSection = v.findViewById(R.id.layout_companion_section);
+        layoutCompanionPackage = v.findViewById(R.id.layout_companion_package);
+        companionActivePackage = v.findViewById(R.id.companion_active_package);
+        layoutClearCompanionPackage = v.findViewById(R.id.layout_clear_companion_package);
+        clearCompanionPackageButton = v.findViewById(R.id.clear_companion_package);
+        layoutCompanionIoBPackage = v.findViewById(R.id.layout_companion_iob_package);
+        companionActiveIoBPackage = v.findViewById(R.id.companion_active_iob_package);
+        layoutClearCompanionIoBPackage = v.findViewById(R.id.layout_clear_companion_iob_package);
+        clearCompanionIoBPackageButton = v.findViewById(R.id.clear_companion_iob_package);
+
 
         //check for small devices:
         Display display = getActivity().getWindowManager().getDefaultDisplay();
@@ -216,13 +240,19 @@ public class SystemStatusFragment extends Fragment {
             layout.setOrientation(LinearLayout.VERTICAL);
             layout = (LinearLayout) v.findViewById(R.id.layout_transmitter);
             layout.setOrientation(LinearLayout.VERTICAL);
+            layout = (LinearLayout) v.findViewById(R.id.layout_companion_package);
+            layout.setOrientation(LinearLayout.VERTICAL);
+            layout = (LinearLayout) v.findViewById(R.id.layout_companion_iob_package);
+            layout.setOrientation(LinearLayout.VERTICAL);
         }
+
 
         set_current_values();
         restartButtonListener();
         forgetDeviceListener();
         refreshButtonListener();
         rereadTransmitterListener();
+        clearCompanionPackageListener();
     }
 
     //@Override
@@ -249,6 +279,7 @@ public class SystemStatusFragment extends Fragment {
         setNotes();
         futureDataCheck();
         setDbSize();
+        setCompanionPackageStatus();
 
        /* if (notes.getText().length()==0) {
             notes.setText("Swipe for more status pages!");
@@ -611,6 +642,65 @@ public class SystemStatusFragment extends Fragment {
         } else {
             return xdrip.getAppContext();
         }
+    }
+
+    private void setCompanionPackageStatus() {
+        final boolean isUiBased = DexCollectionType.getDexCollectionType() == DexCollectionType.UiBased;
+        final boolean isIoBEnabled = UiBasedCollector.isCompanionIoBEnabled();
+        final boolean showBgReset = UiBasedCollector.shouldShowBgResetButton();
+        final boolean showIoBReset = UiBasedCollector.shouldShowIoBResetButton();
+
+        if (restart_collection_service != null) {
+            restart_collection_service.setVisibility(isUiBased ? View.GONE : View.VISIBLE);
+        }
+
+        if (layoutCompanionSection != null) {
+            layoutCompanionSection.setVisibility((isUiBased || isIoBEnabled || showBgReset || showIoBReset) ? View.VISIBLE : View.GONE);
+        }
+        if (layoutCompanionPackage != null) {
+            layoutCompanionPackage.setVisibility((isUiBased || showBgReset) ? View.VISIBLE : View.GONE);
+        }
+        if (companionActivePackage != null && (isUiBased || showBgReset)) {
+            final String pkg = UiBasedCollector.getActiveOrChosenBgPackage();
+            companionActivePackage.setText(pkg.isEmpty() ? "--" : pkg);
+        }
+        if (layoutClearCompanionPackage != null) {
+            layoutClearCompanionPackage.setVisibility(showBgReset ? View.VISIBLE : View.GONE);
+        }
+
+        if (layoutCompanionIoBPackage != null) {
+            layoutCompanionIoBPackage.setVisibility((isIoBEnabled || showIoBReset) ? View.VISIBLE : View.GONE);
+        }
+        if (companionActiveIoBPackage != null && (isIoBEnabled || showIoBReset)) {
+            final String pkg = UiBasedCollector.getActiveOrChosenIoBPackage();
+            companionActiveIoBPackage.setText(pkg.isEmpty() ? "--" : pkg);
+        }
+        if (layoutClearCompanionIoBPackage != null) {
+            layoutClearCompanionIoBPackage.setVisibility(showIoBReset ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void clearCompanionPackageListener() {
+        if (clearCompanionPackageButton != null) {
+            clearCompanionPackageButton.setOnClickListener(v -> confirmAndClearCompanionPackage(false));
+        }
+        if (clearCompanionIoBPackageButton != null) {
+            clearCompanionIoBPackageButton.setOnClickListener(v -> confirmAndClearCompanionPackage(true));
+        }
+    }
+
+    private void confirmAndClearCompanionPackage(final boolean forIoB) {
+        if (getActivity() == null || getActivity().isFinishing()) return;
+        new AlertDialog.Builder(getActivity())
+                .setTitle(R.string.companion_app_reset_title)
+                .setMessage(forIoB ? R.string.companion_app_reset_iob_message : R.string.companion_app_reset_bg_message)
+                .setPositiveButton(R.string.reset, (dialog, which) -> {
+                    UiBasedCollector.clearChosenPackage(forIoB);
+                    UiBasedCollector.showCollisionDialogIfNeeded(getActivity(), this::set_current_values);
+                    set_current_values();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
     }
 
 }

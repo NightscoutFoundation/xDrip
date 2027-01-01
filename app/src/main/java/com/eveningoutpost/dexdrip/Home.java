@@ -99,6 +99,7 @@ import com.eveningoutpost.dexdrip.services.ActivityRecognizedService;
 import com.eveningoutpost.dexdrip.services.DexCollectionService;
 import com.eveningoutpost.dexdrip.services.Ob1G5CollectionService;
 import com.eveningoutpost.dexdrip.services.PlusSyncService;
+import com.eveningoutpost.dexdrip.services.UiBasedCollector;
 import com.eveningoutpost.dexdrip.services.WixelReader;
 import com.eveningoutpost.dexdrip.utilitymodels.AlertPlayer;
 import com.eveningoutpost.dexdrip.utilitymodels.BgGraphBuilder;
@@ -1867,6 +1868,8 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
     @Override
     protected void onResume() {
         super.onResume();
+        UiBasedCollector.setForegroundActivity(this);
+        UiBasedCollector.showCollisionDialogIfNeeded(this, null);
         xdrip.checkForcedEnglish(xdrip.getAppContext());
         handleFlairColors();
         checkEula();
@@ -3275,6 +3278,9 @@ public class Home extends ActivityWithMenu implements ActivityCompat.OnRequestPe
 
     @Override
     public void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        UiBasedCollector.setForegroundActivity(this);
+        UiBasedCollector.showCollisionDialogIfNeeded(this, null);
         Bundle bundle = intent.getExtras();
         processIncomingBundle(bundle);
     }

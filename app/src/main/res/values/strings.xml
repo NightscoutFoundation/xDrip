@@ -2224,4 +2224,13 @@
     <string name="li3_smoothing_summary">Average recent readings to make them smoother</string>
     <string name="sensor_cannot_be_calibrated">This sensor cannot be calibrated.</string>
     <string name="notification_listener_permission_explanation">Permission is needed to receive data from other applications. xDrip does not do anything beyond this scope. Please enable xDrip on the next screen</string>
+    <string name="active_package">Package:</string>
+    <string name="companion_app_collision_title">Multiple companion apps detected</string>
+    <string name="companion_app_collision_message">Tap to choose which app xDrip should collect data from.</string>
+    <string name="companion_app_choose_bg_title">Choose glucose companion app</string>
+    <string name="companion_app_choose_iob_title">Choose IoB companion app</string>
+    <string name="active_iob_package">IoB package:</string>
+    <string name="companion_app_reset_title">Reset companion app choice?</string>
+    <string name="companion_app_reset_bg_message">This will clear your selected glucose companion app so xDrip can choose or ask you to select one again.</string>
+    <string name="companion_app_reset_iob_message">This will clear your selected IoB companion app so xDrip can choose or ask you to select one again.</string>
 </resources>
