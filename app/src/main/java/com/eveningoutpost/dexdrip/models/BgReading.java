@@ -78,9 +78,9 @@ public class BgReading extends Model implements ShareUploadableBg {
     //TODO: Have these as adjustable settings!!
     public final static double BESTOFFSET = (60000 * 0); // Assume readings are about x minutes off from actual!
 
-    public static final int BG_READING_ERROR_VALUE = 38; // error marker
-    public static final int BG_READING_MINIMUM_VALUE = 39;
-    public static final int BG_READING_MAXIMUM_VALUE = 400;
+    public static final int BG_READING_ERROR_VALUE = -1; // error marker
+    public static final int BG_READING_MINIMUM_VALUE = 29; // Values smaller than or equal to this are shown as LOW.
+    public static final int BG_READING_MAXIMUM_VALUE = 400; // Values greater than or equal to this are shown as HIGH.
 
     private static volatile long earliest_backfill = 0;
 
@@ -262,9 +262,9 @@ public class BgReading extends Model implements ShareUploadableBg {
         final String unit = Pref.getString("units", "mgdl");
         final DecimalFormat df = new DecimalFormat("#");
         final double this_value = getDg_mgdl();
-        if (this_value >= 400) {
+        if (this_value >= BG_READING_MAXIMUM_VALUE) {
             return "HIGH";
-        } else if (this_value >= 40) {
+        } else if (this_value > BG_READING_MINIMUM_VALUE) {
             if (unit.equals("mgdl")) {
                 df.setMaximumFractionDigits(0);
                 return df.format(this_value);
@@ -648,12 +648,19 @@ public class BgReading extends Model implements ShareUploadableBg {
 
 
     static void updateCalculatedValueToWithinMinMax(BgReading bgReading) {
-        // TODO should this really be <10 other values also special??
-        if (bgReading.calculated_value < 10) {
+        if (bgReading.calculated_value <= 0 && bgReading.age_adjusted_raw_value <= 0) {
             bgReading.calculated_value = BG_READING_ERROR_VALUE;
             bgReading.hide_slope = true;
         } else {
-            bgReading.calculated_value = Math.min(BG_READING_MAXIMUM_VALUE, Math.max(BG_READING_MINIMUM_VALUE, bgReading.calculated_value));
+            // If the pre-calibrated value is outside the min-max display range,
+            // prevent calibration from pushing it further out of range.
+            double minBound = BG_READING_MINIMUM_VALUE;
+            double maxBound = BG_READING_MAXIMUM_VALUE;
+            if (bgReading.age_adjusted_raw_value > 0) {
+                minBound = Math.min(minBound, bgReading.age_adjusted_raw_value);
+                maxBound = Math.max(maxBound, bgReading.age_adjusted_raw_value);
+            }
+            bgReading.calculated_value = Math.min(maxBound, Math.max(minBound, bgReading.calculated_value));
         }
         Log.i(TAG, "NEW VALUE CALCULATED AT: " + bgReading.calculated_value);
     }
@@ -1221,7 +1228,7 @@ public class BgReading extends Model implements ShareUploadableBg {
 
         if (calculated_value == Double.NEGATIVE_INFINITY) {
             Log.d(TAG, "bgReadingInsertFromGluPro: converting negative infinity to LOW state");
-            calculated_value = 38; // map the value to LOW
+            calculated_value = BG_READING_MINIMUM_VALUE; // map to a value displayed as "LOW"
         }
 
         if (Double.isInfinite(calculated_value) || Double.isNaN(calculated_value)) {

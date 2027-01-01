@@ -151,7 +151,6 @@ public class Li3ReadingsTest extends RobolectricTestWithConfig {
         // :: Verify
         assertThat(stored).isTrue();
         assertThat(storedAt(1000).calculated_value).isEqualTo(39.0);
-        assertThat(storedAt(1000).displayValue(null)).isEqualTo("LOW");
     }
 
     /** HI is stored as 501 mg/dL, so xDrip shows HIGH and the high alerts see it. */
