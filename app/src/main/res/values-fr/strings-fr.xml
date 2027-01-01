@@ -361,6 +361,8 @@
     <string name="active_alert_snoozed_until">L\'alerte active nommée \"%1$s\" existe. Alerte se reproduira à %2$s (%3$s minutes restantes)</string>
     <string name="default_snooze">Mise en veille par défaut</string>
     <string name="until_you_reenable">Jusqu\'à ce que vous réactivez</string>
+    <string name="not_recommended">Déconseillé</string>
+    <string name="confirm_indefinite_snooze_message">Ces alertes resteront désactivées jusqu\'à ce que vous les réactiviez manuellement.\n\nÊtes-vous sûr(e) ?</string>
     <string name="set">Accepter</string>
     <string name="disable_low_alerts">Désactiver alertes Basses</string>
     <string name="re_enable_low_alerts">Re-Activer les alertes Basses</string>

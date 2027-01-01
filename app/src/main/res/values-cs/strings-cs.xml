@@ -361,6 +361,8 @@
     <string name="active_alert_snoozed_until">Je aktivní výstraha s názvem \"%1$s\". Tato výstraha byla odložena do %2$s (zbývá%3$s minut)</string>
     <string name="default_snooze">Výchozí potvrzení</string>
     <string name="until_you_reenable">Dokud není znovu povoleno</string>
+    <string name="not_recommended">Není doporučeno</string>
+    <string name="confirm_indefinite_snooze_message">Tyto výstrahy budou vypnuté, dokud je ručně znovu nezapnete.\n\nOpravdu je chcete vypnout?</string>
     <string name="set">Nastavit</string>
     <string name="disable_low_alerts">Zakázat výstrahy nízké glykémie</string>
     <string name="re_enable_low_alerts">Znovu povolit všechny výstrahy nízké glykémie</string>
